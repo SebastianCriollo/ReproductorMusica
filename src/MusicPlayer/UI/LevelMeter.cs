@@ -36,7 +36,7 @@ public sealed class LevelMeter : Control
 
         // icono
         var box = new Rectangle(0, 3, 28, 28);
-        using (var path = Rounded(box, 6)) using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, path);
+        using (var path = Theme.Rounded(box, 6)) using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, path);
         using (var f = new Font("Segoe UI Symbol", 10)) TextRenderer.DrawText(g, _glyph, f, box, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
         // nombre y porcentaje
@@ -47,16 +47,5 @@ public sealed class LevelMeter : Control
         int x0 = 38, w = Width - x0 - 2, y = 22;
         using (var b = new SolidBrush(Color.FromArgb(60, 30, 30))) g.FillRectangle(b, x0, y, w, 5);
         using (var b = new SolidBrush(BarColor)) g.FillRectangle(b, x0, y, (int)(w * _shown), 5);
-    }
-
-    private static GraphicsPath Rounded(Rectangle r, int rad)
-    {
-        var p = new GraphicsPath();
-        p.AddArc(r.X, r.Y, rad * 2, rad * 2, 180, 90);
-        p.AddArc(r.Right - rad * 2, r.Y, rad * 2, rad * 2, 270, 90);
-        p.AddArc(r.Right - rad * 2, r.Bottom - rad * 2, rad * 2, rad * 2, 0, 90);
-        p.AddArc(r.X, r.Bottom - rad * 2, rad * 2, rad * 2, 90, 90);
-        p.CloseFigure();
-        return p;
     }
 }

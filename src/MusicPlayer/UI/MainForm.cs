@@ -1,3 +1,4 @@
+using System.Globalization;
 using MusicPlayer.Audio;
 using MusicPlayer.Core;
 using MusicPlayer.Visualizers;
@@ -6,8 +7,8 @@ namespace MusicPlayer.UI;
 
 /// <summary>
 /// PERSONA 1. Interfaz basada en el diseno DreamMusic (docs/figma/diseno-referencia.png):
-/// izquierda = biblioteca, efectos y ajustes; centro = visualizador + lista;
-/// derecha = analisis de audio, colores y "Now Playing".
+/// izquierda = biblioteca, efectos y ajustes; centro = buscador + visualizador + lista;
+/// derecha = analisis de audio, colores, cola "A continuacion" y "Now Playing".
 /// Atajos: Espacio play/pausa, flechas izq/der +-5 s, arriba/abajo volumen, N/P siguiente/anterior, F11 pantalla completa.
 /// </summary>
 public sealed class MainForm : Form
@@ -25,10 +26,13 @@ public sealed class MainForm : Form
     private PictureBox _target;            // donde se dibuja: _view o la ventana de pantalla completa
     private Form? _fullscreen;
 
-    private readonly ListView _list = new();
-    private readonly Label _title = new(), _subtitle = new(), _timeLeft = new(), _timeRight = new(), _heroTitle = new(), _heroArtist = new();
+    private readonly TrackList _list = new();
+    private readonly SearchBox _search = new();
+    private readonly UpNextList _upNext = new();
+    private readonly Label _title = new(), _subtitle = new(), _timeLeft = new(), _timeRight = new(), _heroTitle = new(), _heroArtist = new(), _libraryCount = new();
     private readonly List<TrackInfo> _tracks = new();
-    private readonly ImageList _thumbs = new() { ImageSize = new Size(32, 32), ColorDepth = ColorDepth.Depth32Bit };
+    private readonly List<Image?> _thumbs = new();   // miniatura de cada cancion (null = sin caratula), mismo indice que _tracks
+    private readonly Image _defaultThumb = TrackInfo.DefaultCover(40);
     private readonly PictureBox _cover = new(), _heroCover = new();
     private readonly Image _defaultCover = TrackInfo.DefaultCover(240);
     private Image? _currentCover;   // caratula de la cancion actual (se libera al cambiar)
@@ -38,16 +42,16 @@ public sealed class MainForm : Form
     private readonly List<Button> _swatches = new();
     private readonly Button[] _customColor = new Button[3];
     private readonly LevelMeter _bass = new("Graves", "♫"), _mid = new("Medios", "♪"), _treble = new("Agudos", "♬"), _rms = new("Volumen (RMS)", "◉");
-    private readonly Font _rowFont = Theme.F(9.5f), _rowFontBold = Theme.F(9.5f, FontStyle.Bold);
     private int _index = -1;
 
-    public MainForm()
+    public MainForm(string[]? files = null)
     {
         _current = _visualizers[0];
         _target = _view;
         Text = "DreamMusic - Computacion Grafica";
         ClientSize = new Size(1240, 760);
         MinimumSize = new Size(1080, 700);
+        WindowState = FormWindowState.Maximized;   // asi el panel derecho tiene espacio para la cola "A continuacion"
         BackColor = Theme.Side;
         Font = Theme.F(9);
 
@@ -67,6 +71,9 @@ public sealed class MainForm : Form
         _timer.Start();
         SelectEffect(0);
         ApplyPalette(0);
+        RebuildList();
+        RefreshUpNext();
+        if (files is { Length: > 0 }) Shown += (_, _) => AddFiles(files);
     }
 
     // =============== Izquierda ===============
@@ -126,10 +133,10 @@ public sealed class MainForm : Form
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
 
-        var tabs = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
-        foreach (var s in new[] { "Music", "Podcast", "Live", "Radio" })
-            tabs.Controls.Add(new Label { Text = s, ForeColor = Color.White, Font = Theme.F(9, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 12, 26, 0) });
-        t.Controls.Add(tabs, 0, 0);
+        _search.Anchor = AnchorStyles.Left; _search.Margin = new Padding(0);
+        _search.QueryChanged += (_, _) => RebuildList();
+        _search.Submitted += (_, _) => { if (_list.Items.Count > 0 && _list.Items[0].Tag is TrackRow r) PlayIndex(r.Index); };
+        t.Controls.Add(_search, 0, 0);
 
         _heroCover.Size = new Size(110, 110); _heroCover.Location = new Point(20, 20);
         _heroCover.SizeMode = PictureBoxSizeMode.Zoom; _heroCover.BackColor = Color.Transparent; _heroCover.Image = _defaultCover;
@@ -142,14 +149,15 @@ public sealed class MainForm : Form
         _view.DoubleClick += (_, _) => ToggleFullscreen();
         t.Controls.Add(_view, 0, 1);
 
-        t.Controls.Add(new Label { Text = "Biblioteca", ForeColor = Color.White, Font = Theme.F(12, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.BottomLeft, BackColor = Color.Transparent }, 0, 2);
+        var libHeader = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent, WrapContents = false };
+        libHeader.Controls.Add(new Label { Text = "Biblioteca", ForeColor = Color.White, Font = Theme.F(12, FontStyle.Bold), AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 10, 10, 0) });
+        _libraryCount.ForeColor = Theme.TextDim; _libraryCount.Font = Theme.F(9); _libraryCount.AutoSize = true;
+        _libraryCount.BackColor = Color.Transparent; _libraryCount.Margin = new Padding(0, 16, 0, 0);
+        libHeader.Controls.Add(_libraryCount);
+        t.Controls.Add(libHeader, 0, 2);
 
-        _list.Dock = DockStyle.Fill; _list.View = View.Details; _list.FullRowSelect = true; _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
-        _list.BackColor = Color.FromArgb(28, 8, 8); _list.ForeColor = Color.White; _list.BorderStyle = BorderStyle.None; _list.Font = _rowFont;
-        _list.Columns.Add("#", 64); _list.Columns.Add("Titulo", 260); _list.Columns.Add("Artista", 170); _list.Columns.Add("Album", 170); _list.Columns.Add("Duracion", 70);
-        _thumbs.Images.Add(TrackInfo.DefaultCover(32));   // indice 0 = sin caratula
-        _list.SmallImageList = _thumbs;
-        _list.DoubleClick += (_, _) => { if (_list.SelectedIndices.Count > 0) PlayIndex(_list.SelectedIndices[0]); };
+        _list.Dock = DockStyle.Fill;
+        _list.TrackActivated += PlayIndex;
         t.Controls.Add(_list, 0, 3);
 
         bg.Controls.Add(t);
@@ -167,7 +175,7 @@ public sealed class MainForm : Form
         foreach (var m in new[] { _bass, _mid, _treble, _rms }) { m.Width = 250; m.Margin = new Padding(0, 2, 0, 2); analysis.Controls.Add(m); }
 
         // --- Personalizacion de colores ---
-        var colors = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 128, BackColor = Theme.Side };
+        var colors = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 108, BackColor = Theme.Side };
         colors.Controls.Add(new Label { Text = "Colores", ForeColor = Color.White, Font = Theme.F(11, FontStyle.Bold), Width = 250, Height = 26 });
         for (int i = 0; i < Palette.All.Length; i++)
         {
@@ -188,8 +196,13 @@ public sealed class MainForm : Form
         for (int i = 0; i < 3; i++)
         {
             int idx = i;
-            var b = new Button { Text = names[i], Width = 76, Height = 26, FlatStyle = FlatStyle.Flat, Font = Theme.F(7.5f, FontStyle.Bold), Cursor = Cursors.Hand, Margin = new Padding(0, 8, 6, 0) };
+            // los 3 botones reparten el ancho del panel (3 x 78 + margenes = 246 px). El texto se dibuja a mano:
+            // el relleno interno del Button de Windows cortaba "Secundario" con la pantalla escalada al 125 %
+            var name = names[i];
+            var b = new Button { AccessibleName = name, Width = 78, Height = 26, FlatStyle = FlatStyle.Flat, Font = Theme.F(7.5f, FontStyle.Bold), Cursor = Cursors.Hand, Margin = new Padding(0, 8, 4, 0) };
             b.FlatAppearance.BorderColor = Color.FromArgb(80, 80, 80);
+            b.Paint += (_, e) => TextRenderer.DrawText(e.Graphics, name, b.Font, b.ClientRectangle, b.ForeColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
             b.Click += (_, _) => PickCustomColor(idx);
             _customColor[i] = b; colors.Controls.Add(b);
         }
@@ -223,7 +236,15 @@ public sealed class MainForm : Form
         card.Controls.Add(_volume); card.Controls.Add(vlabel); card.Controls.Add(buttons);
         card.Controls.Add(times); card.Controls.Add(_seek); card.Controls.Add(_subtitle); card.Controls.Add(_title); card.Controls.Add(_cover); card.Controls.Add(lbl);
 
-        p.Controls.Add(card); p.Controls.Add(colors); p.Controls.Add(analysis);
+        // --- Cola "A continuacion": ocupa el espacio libre entre "Colores" y "Now Playing" ---
+        var queue = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Side, Padding = new Padding(0, 4, 0, 12) };
+        _upNext.Dock = DockStyle.Fill;
+        _upNext.EntryClicked += PlayIndex;
+        queue.Controls.Add(_upNext);
+        queue.Controls.Add(new Label { Text = "A continuacion", ForeColor = Color.White, Font = Theme.F(11, FontStyle.Bold), Dock = DockStyle.Top, Height = 30 });
+
+        // el que se agrega primero se acomoda al final: la cola (Fill) toma lo que sobra
+        p.Controls.Add(queue); p.Controls.Add(card); p.Controls.Add(colors); p.Controls.Add(analysis);
         return p;
     }
 
@@ -289,7 +310,7 @@ public sealed class MainForm : Form
 
     private void AddFiles(IEnumerable<string> files)
     {
-        bool first = _list.Items.Count == 0;
+        bool first = _tracks.Count == 0;
         foreach (var f in files)
         {
             var ext = Path.GetExtension(f).ToLowerInvariant();
@@ -298,25 +319,60 @@ public sealed class MainForm : Form
             try { t = TrackInfo.Load(f); }
             catch { continue; }   // archivo corrupto o formato no soportado: se ignora
 
-            int img = 0;
-            using (var thumb = t.LoadCover(32))
-                if (thumb != null) { _thumbs.Images.Add(thumb); img = _thumbs.Images.Count - 1; }
-
-            var it = new ListViewItem((_list.Items.Count + 1).ToString(), img);
-            it.SubItems.Add(t.Title); it.SubItems.Add(t.Artist); it.SubItems.Add(t.Album); it.SubItems.Add(Fmt(t.Duration));
-            _list.Items.Add(it);
             _tracks.Add(t);
+            _thumbs.Add(t.LoadCover(40));
         }
-        if (first && _list.Items.Count > 0) PlayIndex(0);
+        RebuildList();
+        RefreshUpNext();
+        if (first && _tracks.Count > 0) PlayIndex(0);
+    }
+
+    /// <summary>Vuelve a llenar la lista aplicando el texto del buscador (sin distinguir mayusculas ni tildes).</summary>
+    private void RebuildList()
+    {
+        string q = _search.Query;
+        var cmp = CultureInfo.CurrentCulture.CompareInfo;
+        bool Match(string s) => cmp.IndexOf(s, q, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+
+        var rows = new List<TrackRow>();
+        for (int i = 0; i < _tracks.Count; i++)
+        {
+            var t = _tracks[i];
+            if (q.Length == 0 || Match(t.Title) || Match(t.Artist) || Match(t.Album))
+                rows.Add(new TrackRow(i, t, _thumbs[i] ?? _defaultThumb));
+        }
+        _list.SetRows(rows);
+        _list.EmptyText = _tracks.Count == 0 ? "Abre archivos o arrastralos aqui (MP3 / WAV)" : $"Sin resultados para \"{q}\"";
+        _libraryCount.Text = _tracks.Count == 0 ? "" : q.Length == 0 ? Songs(_tracks.Count) : $"{rows.Count} de {Songs(_tracks.Count)}";
+    }
+
+    private static string Songs(int n) => n == 1 ? "1 cancion" : $"{n} canciones";
+
+    /// <summary>Cola "A continuacion": las canciones que vienen despues de la actual (en orden circular, como Next).</summary>
+    private void RefreshUpNext()
+    {
+        var items = new List<QueueEntry>();
+        int n = _tracks.Count;
+        int start = _index < 0 ? 0 : _index + 1, count = _index < 0 ? n : n - 1;
+        for (int k = 0; k < Math.Min(count, 20); k++)
+        {
+            int i = (start + k) % n;
+            var t = _tracks[i];
+            items.Add(new QueueEntry(i, t.Title, t.Artist, Fmt(t.Duration), _thumbs[i] ?? _defaultThumb));
+        }
+        _upNext.SetItems(items);
     }
 
     private void ClearList()
     {
         _player.Stop();
-        _list.Items.Clear();
         _tracks.Clear();
-        while (_thumbs.Images.Count > 1) { var im = _thumbs.Images[1]; _thumbs.Images.RemoveAt(1); im.Dispose(); }
         _index = -1;
+        _list.PlayingTrack = -1;
+        RebuildList();      // primero se vacian la lista y la cola, despues se liberan las miniaturas
+        RefreshUpNext();
+        foreach (var im in _thumbs) im?.Dispose();
+        _thumbs.Clear();
         _title.Text = "Sin cancion"; _heroTitle.Text = "Abre o arrastra canciones aqui";
         _subtitle.Text = "Archivo local"; _heroArtist.Text = "Biblioteca local";
         SetCover(null);
@@ -334,7 +390,7 @@ public sealed class MainForm : Form
     // =============== Reproduccion ===============
     private void PlayIndex(int i)
     {
-        if (i < 0 || i >= _list.Items.Count) return;
+        if (i < 0 || i >= _tracks.Count) return;
         try
         {
             _player.Load(_tracks[i].Path);
@@ -342,12 +398,9 @@ public sealed class MainForm : Form
         }
         catch (Exception ex) { MessageBox.Show(this, "No se pudo reproducir: " + ex.Message, "DreamMusic"); return; }
         _index = i;
-        for (int k = 0; k < _list.Items.Count; k++)
-        {
-            _list.Items[k].BackColor = k == i ? Theme.Selected : _list.BackColor;
-            _list.Items[k].Font = k == i ? _rowFontBold : _rowFont;
-        }
-        _list.Items[i].EnsureVisible();
+        _list.PlayingTrack = i;
+        _list.ScrollToTrack(i);
+        RefreshUpNext();
         var t = _tracks[i];
         _title.Text = _heroTitle.Text = t.Title;
         _subtitle.Text = t.Artist;
@@ -368,16 +421,16 @@ public sealed class MainForm : Form
 
     private void TogglePlay()
     {
-        if (!_player.IsLoaded) { if (_list.Items.Count > 0) PlayIndex(Math.Max(_index, 0)); else OpenFiles(); return; }
+        if (!_player.IsLoaded) { if (_tracks.Count > 0) PlayIndex(Math.Max(_index, 0)); else OpenFiles(); return; }
         if (_player.IsPlaying) _player.Pause(); else _player.Play();
         UpdatePlayIcon();
     }
-    private void Next() { if (_list.Items.Count > 0) PlayIndex((_index + 1) % _list.Items.Count); }
+    private void Next() { if (_tracks.Count > 0) PlayIndex((_index + 1) % _tracks.Count); }
     private void Prev()
     {
-        if (_list.Items.Count == 0) return;
+        if (_tracks.Count == 0) return;
         if (_player.Position.TotalSeconds > 3) { _player.Position = TimeSpan.Zero; return; }   // como Spotify
-        PlayIndex((_index - 1 + _list.Items.Count) % _list.Items.Count);
+        PlayIndex((_index - 1 + _tracks.Count) % _tracks.Count);
     }
     private void Seek(double seconds)
     {
@@ -387,10 +440,15 @@ public sealed class MainForm : Form
     }
     private void ChangeVolume(float delta) { _player.Volume += delta; _volume.Value = _player.Volume; }
     private void UpdatePlayIcon() => _play.Text = _player.IsPlaying ? "⏸" : "▶";
-    private static string Fmt(TimeSpan t) => $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+    private static string Fmt(TimeSpan t) => Theme.Time(t);
 
     // =============== Teclado y pantalla completa ===============
-    protected override bool ProcessCmdKey(ref Message msg, Keys keyData) => HandleKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        // mientras se escribe en el buscador las teclas son texto, no atajos (salvo F11)
+        if (_search.ContainsFocus && keyData != Keys.F11) return base.ProcessCmdKey(ref msg, keyData);
+        return HandleKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
+    }
 
     private bool HandleKey(Keys k)
     {
@@ -450,6 +508,7 @@ public sealed class MainForm : Form
         _fullscreen?.Close();
         _player.Dispose();
         _currentCover?.Dispose();
+        foreach (var im in _thumbs) im?.Dispose();
         base.OnFormClosed(e);
     }
 }
