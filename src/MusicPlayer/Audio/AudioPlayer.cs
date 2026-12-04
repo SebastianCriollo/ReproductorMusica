@@ -4,8 +4,8 @@ using NAudio.Wave;
 namespace MusicPlayer.Audio;
 
 /// <summary>
-/// Reproductor base con NAudio (transporte + captura de forma de onda + RMS).
-/// PERSONA A: falta alimentar FftAnalyzer en GetFeatures() para Bands/Bass/Mid/Treble.
+/// Reproductor con NAudio: transporte (cargar, play, pausa, stop, volumen, posicion)
+/// y extraccion de caracteristicas del audio (forma de onda, RMS, FFT por bandas).
 /// </summary>
 public sealed class AudioPlayer : IDisposable
 {
@@ -13,6 +13,9 @@ public sealed class AudioPlayer : IDisposable
     private WaveOutEvent? _out;
     private TapProvider? _tap;
     private float _volume = 0.8f;
+    private readonly FftAnalyzer _fft = new();
+    /// <summary>Numero de bandas de frecuencia que se entregan a los visualizadores.</summary>
+    public int BandCount { get; set; } = 32;
 
     public event Action? PlaybackEnded;
     public bool IsPlaying => _out?.PlaybackState == PlaybackState.Playing;
@@ -57,11 +60,20 @@ public sealed class AudioPlayer : IDisposable
 
     public AudioFeatures GetFeatures()
     {
-        if (_tap == null) return new AudioFeatures();
+        if (_tap == null) return new AudioFeatures { Bands = new float[BandCount] };
         var wave = _tap.Snapshot();
+        bool playing = IsPlaying;
+        if (!playing) Array.Clear(wave);   // en pausa la visualizacion se apaga
+
         double sum = 0;
         foreach (var s in wave) sum += s * s;
-        return new AudioFeatures { Waveform = wave, Rms = (float)Math.Sqrt(sum / wave.Length) };
+        var f = _fft.Analyze(wave, _tap.WaveFormat.SampleRate, BandCount);
+        return new AudioFeatures
+        {
+            Waveform = wave,
+            Rms = (float)Math.Sqrt(sum / wave.Length),
+            Bands = f.Bands, Bass = f.Bass, Mid = f.Mid, Treble = f.Treble,
+        };
     }
 
     private void Release()
@@ -75,7 +87,7 @@ public sealed class AudioPlayer : IDisposable
     /// <summary>Pasa las muestras al reproductor y guarda las ultimas N (mezcla mono) para graficar.</summary>
     private sealed class TapProvider : ISampleProvider
     {
-        private const int Size = 1024;
+        private const int Size = FftAnalyzer.FftSize;
         private readonly ISampleProvider _src;
         private readonly float[] _ring = new float[Size];
         private int _pos;
