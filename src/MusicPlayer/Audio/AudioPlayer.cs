@@ -10,12 +10,16 @@ namespace MusicPlayer.Audio;
 public sealed class AudioPlayer : IDisposable
 {
     private AudioFileReader? _reader;
-    private WaveOutEvent? _out;
+    private WaveOut? _out;
     private TapProvider? _tap;
     private float _volume = 0.8f;
     private readonly FftAnalyzer _fft = new();
     /// <summary>Numero de bandas de frecuencia que se entregan a los visualizadores.</summary>
     public int BandCount { get; set; } = 32;
+    /// <summary>Ganancia aplicada a las caracteristicas (0.5 = poco reactivo, 2.5 = muy reactivo).</summary>
+    public float Sensitivity { get; set; } = 1f;
+    /// <summary>Suavizado temporal de las bandas (0.5 = nervioso, 0.97 = muy suave).</summary>
+    public float Smoothing { get => _fft.Decay; set => _fft.Decay = Math.Clamp(value, 0f, 0.99f); }
 
     public event Action? PlaybackEnded;
     public bool IsPlaying => _out?.PlaybackState == PlaybackState.Playing;
@@ -26,7 +30,7 @@ public sealed class AudioPlayer : IDisposable
         Release();
         _reader = new AudioFileReader(path);
         _tap = new TapProvider(_reader);
-        _out = new WaveOutEvent();
+        _out = new WaveOut();
         _out.Init(_tap);
         _out.Volume = _volume;
         _out.PlaybackStopped += (_, _) =>
@@ -68,11 +72,18 @@ public sealed class AudioPlayer : IDisposable
         double sum = 0;
         foreach (var s in wave) sum += s * s;
         var f = _fft.Analyze(wave, _tap.WaveFormat.SampleRate, BandCount);
+
+        float k = Sensitivity;
+        float G(float v) => Math.Clamp(v * k, 0f, 1f);
+        var display = new float[wave.Length];
+        for (int i = 0; i < wave.Length; i++) display[i] = Math.Clamp(wave[i] * k, -1f, 1f);
+
         return new AudioFeatures
         {
-            Waveform = wave,
-            Rms = (float)Math.Sqrt(sum / wave.Length),
-            Bands = f.Bands, Bass = f.Bass, Mid = f.Mid, Treble = f.Treble,
+            Waveform = display,
+            Rms = G((float)Math.Sqrt(sum / wave.Length)),
+            Bands = Array.ConvertAll(f.Bands, G),
+            Bass = G(f.Bass), Mid = G(f.Mid), Treble = G(f.Treble),
         };
     }
 

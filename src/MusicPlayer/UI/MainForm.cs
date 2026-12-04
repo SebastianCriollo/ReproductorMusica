@@ -5,11 +5,15 @@ using MusicPlayer.Visualizers;
 namespace MusicPlayer.UI;
 
 /// <summary>
-/// PERSONA D. Interfaz basada en el diseno DreamMusic (docs/figma/diseno-referencia.png):
-/// izquierda = menu y efectos, centro = visualizador + biblioteca, derecha = colores y "Now Playing".
+/// PERSONA 1. Interfaz basada en el diseno DreamMusic (docs/figma/diseno-referencia.png):
+/// izquierda = biblioteca, efectos y ajustes; centro = visualizador + lista;
+/// derecha = analisis de audio, colores y "Now Playing".
+/// Atajos: Espacio play/pausa, flechas izq/der +-5 s, arriba/abajo volumen, N/P siguiente/anterior, F11 pantalla completa.
 /// </summary>
 public sealed class MainForm : Form
 {
+    private const string AudioFilter = "Audio (*.mp3;*.wav)|*.mp3;*.wav";
+
     private readonly AudioPlayer _player = new();
     private readonly List<IVisualizer> _visualizers = VisualizerRegistry.CreateAll();
     private readonly VisualSettings _settings = new();
@@ -17,25 +21,33 @@ public sealed class MainForm : Form
     private PixelCanvas _canvas = new(640, 300);
     private IVisualizer _current;
 
-    private readonly PictureBox _view = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.StretchImage, BackColor = Color.Black };
+    private readonly PictureBox _view = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.StretchImage, BackColor = Color.Black, Cursor = Cursors.Hand };
+    private PictureBox _target;            // donde se dibuja: _view o la ventana de pantalla completa
+    private Form? _fullscreen;
+
     private readonly ListView _list = new();
     private readonly Label _title = new(), _subtitle = new(), _timeLeft = new(), _timeRight = new(), _heroTitle = new();
-    private readonly SliderBar _seek = new(), _volume = new();
+    private readonly SliderBar _seek = new(), _volume = new(), _sensitivity = new(), _smoothing = new();
     private Button _play = null!;
     private readonly List<Label> _effectItems = new();
+    private readonly List<Button> _swatches = new();
+    private readonly Button[] _customColor = new Button[3];
+    private readonly LevelMeter _bass = new("Graves", "♫"), _mid = new("Medios", "♪"), _treble = new("Agudos", "♬"), _rms = new("Volumen (RMS)", "◉");
+    private readonly Font _rowFont = Theme.F(9.5f), _rowFontBold = Theme.F(9.5f, FontStyle.Bold);
     private int _index = -1;
 
     public MainForm()
     {
         _current = _visualizers[0];
+        _target = _view;
         Text = "DreamMusic - Computacion Grafica";
-        ClientSize = new Size(1200, 720);
-        MinimumSize = new Size(1000, 640);
+        ClientSize = new Size(1240, 760);
+        MinimumSize = new Size(1080, 700);
         BackColor = Theme.Side;
         Font = Theme.F(9);
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290));
         root.Controls.Add(BuildSidebar(), 0, 0);
@@ -43,22 +55,26 @@ public sealed class MainForm : Form
         root.Controls.Add(BuildRight(), 2, 0);
         Controls.Add(root);
 
+        EnableDrop(this); EnableDrop(_list); EnableDrop(_view);
+
         _player.PlaybackEnded += () => BeginInvoke(Next);
         _timer.Tick += (_, _) => Frame();
         _timer.Start();
         SelectEffect(0);
+        ApplyPalette(0);
     }
 
-    // ---------------- Izquierda ----------------
+    // =============== Izquierda ===============
     private Control BuildSidebar()
     {
         var p = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Side, Padding = new Padding(22, 20, 10, 10) };
-        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Side };
-        flow.Controls.Add(new Label { Text = "♫ DreamMusic", ForeColor = Theme.Accent, Font = Theme.F(15, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 0, 0, 24) });
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Theme.Side };
+        flow.Controls.Add(new Label { Text = "♫ DreamMusic", ForeColor = Theme.Accent, Font = Theme.F(15, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 0, 0, 16) });
 
         flow.Controls.Add(Header("BIBLIOTECA"));
         flow.Controls.Add(NavItem("＋  Abrir archivos...", OpenFiles));
         flow.Controls.Add(NavItem("■  Detener", () => { _player.Stop(); UpdatePlayIcon(); }));
+        flow.Controls.Add(NavItem("✕  Limpiar lista", ClearList));
 
         flow.Controls.Add(Header("EFECTOS VISUALES"));
         for (int i = 0; i < _visualizers.Count; i++)
@@ -67,22 +83,35 @@ public sealed class MainForm : Form
             var l = NavItem("◉  " + _visualizers[i].Name, () => SelectEffect(idx));
             _effectItems.Add(l); flow.Controls.Add(l);
         }
+        flow.Controls.Add(NavItem("⛶  Pantalla completa (F11)", ToggleFullscreen));
+
+        flow.Controls.Add(Header("AJUSTES DE AUDIO"));
+        flow.Controls.Add(SmallLabel("Sensibilidad"));
+        _sensitivity.Width = 170; _sensitivity.BackColor = Theme.Side; _sensitivity.Value = 0.25;   // 1.0x
+        _sensitivity.UserChanged += (_, _) => _player.Sensitivity = 0.5f + 2f * (float)_sensitivity.Value;
+        flow.Controls.Add(_sensitivity);
+        flow.Controls.Add(SmallLabel("Suavizado"));
+        _smoothing.Width = 170; _smoothing.BackColor = Theme.Side; _smoothing.Value = (0.85 - 0.5) / 0.47;
+        _smoothing.UserChanged += (_, _) => _player.Smoothing = 0.5f + 0.47f * (float)_smoothing.Value;
+        flow.Controls.Add(_smoothing);
+
         p.Controls.Add(flow);
         return p;
     }
 
-    private static Label Header(string t) => new() { Text = t, ForeColor = Theme.TextDim, Font = Theme.F(7.5f, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 22, 0, 8) };
+    private static Label Header(string t) => new() { Text = t, ForeColor = Theme.TextDim, Font = Theme.F(7.5f, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 18, 0, 6) };
+    private static Label SmallLabel(string t) => new() { Text = t, ForeColor = Color.White, Font = Theme.F(8.5f), AutoSize = true, Margin = new Padding(0, 6, 0, 0) };
 
     private static Label NavItem(string text, Action click)
     {
-        var l = new Label { Text = text, ForeColor = Color.White, Font = Theme.F(9.5f), AutoSize = true, Cursor = Cursors.Hand, Margin = new Padding(0, 6, 0, 6) };
+        var l = new Label { Text = text, ForeColor = Color.White, Font = Theme.F(9.5f), AutoSize = true, Cursor = Cursors.Hand, Margin = new Padding(0, 5, 0, 5) };
         l.Click += (_, _) => click();
         l.MouseEnter += (_, _) => { if (l.Tag as string != "sel") l.ForeColor = Theme.Accent; };
         l.MouseLeave += (_, _) => { if (l.Tag as string != "sel") l.ForeColor = Color.White; };
         return l;
     }
 
-    // ---------------- Centro ----------------
+    // =============== Centro ===============
     private Control BuildCenter()
     {
         var bg = new GradientPanel { Dock = DockStyle.Fill, Padding = new Padding(24, 12, 24, 12) };
@@ -97,19 +126,17 @@ public sealed class MainForm : Form
             tabs.Controls.Add(new Label { Text = s, ForeColor = Color.White, Font = Theme.F(9, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 12, 26, 0) });
         t.Controls.Add(tabs, 0, 0);
 
-        var hero = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
-        _heroTitle.Text = "Abre un archivo para empezar";
+        _heroTitle.Text = "Abre o arrastra canciones aqui";
         _heroTitle.ForeColor = Color.White; _heroTitle.BackColor = Color.Transparent;
         _heroTitle.Font = Theme.F(18, FontStyle.Bold); _heroTitle.AutoSize = true; _heroTitle.Location = new Point(24, 18);
-        hero.Controls.Add(_heroTitle); hero.Controls.Add(_view);
-        _heroTitle.BringToFront();
         _view.Controls.Add(_heroTitle);
-        t.Controls.Add(hero, 0, 1);
+        _view.DoubleClick += (_, _) => ToggleFullscreen();
+        t.Controls.Add(_view, 0, 1);
 
         t.Controls.Add(new Label { Text = "Biblioteca", ForeColor = Color.White, Font = Theme.F(12, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.BottomLeft, BackColor = Color.Transparent }, 0, 2);
 
         _list.Dock = DockStyle.Fill; _list.View = View.Details; _list.FullRowSelect = true; _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
-        _list.BackColor = Color.FromArgb(28, 8, 8); _list.ForeColor = Color.White; _list.BorderStyle = BorderStyle.None; _list.Font = Theme.F(9.5f);
+        _list.BackColor = Color.FromArgb(28, 8, 8); _list.ForeColor = Color.White; _list.BorderStyle = BorderStyle.None; _list.Font = _rowFont;
         _list.Columns.Add("#", 40); _list.Columns.Add("Titulo", 360); _list.Columns.Add("Duracion", 90); _list.Columns.Add("Ruta", 400);
         _list.DoubleClick += (_, _) => { if (_list.SelectedIndices.Count > 0) PlayIndex(_list.SelectedIndices[0]); };
         t.Controls.Add(_list, 0, 3);
@@ -118,28 +145,52 @@ public sealed class MainForm : Form
         return bg;
     }
 
-    // ---------------- Derecha ----------------
+    // =============== Derecha ===============
     private Control BuildRight()
     {
-        var p = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Side, Padding = new Padding(16) };
+        var p = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Side, Padding = new Padding(16, 16, 16, 16) };
 
-        var colors = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 90, BackColor = Theme.Side };
-        colors.Controls.Add(new Label { Text = "Colores", ForeColor = Color.White, Font = Theme.F(11, FontStyle.Bold), Width = 250, Height = 28 });
-        foreach (var (a, b) in new[] { (Color.FromArgb(240, 64, 64), Color.FromArgb(255, 160, 60)), (Color.FromArgb(29, 185, 84), Color.FromArgb(120, 80, 255)), (Color.FromArgb(70, 160, 255), Color.FromArgb(255, 80, 200)), (Color.White, Color.FromArgb(150, 150, 150)) })
+        // --- Analisis de audio (estilo "Notifications") ---
+        var analysis = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 186, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Side };
+        analysis.Controls.Add(new Label { Text = "Analisis de audio", ForeColor = Color.White, Font = Theme.F(11, FontStyle.Bold), Width = 250, Height = 28 });
+        foreach (var m in new[] { _bass, _mid, _treble, _rms }) { m.Width = 250; m.Margin = new Padding(0, 2, 0, 2); analysis.Controls.Add(m); }
+
+        // --- Personalizacion de colores ---
+        var colors = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 128, BackColor = Theme.Side };
+        colors.Controls.Add(new Label { Text = "Colores", ForeColor = Color.White, Font = Theme.F(11, FontStyle.Bold), Width = 250, Height = 26 });
+        for (int i = 0; i < Palette.All.Length; i++)
         {
-            var sw = new Button { Width = 34, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = a, Cursor = Cursors.Hand, Margin = new Padding(2, 4, 8, 4) };
-            sw.FlatAppearance.BorderSize = 0;
-            sw.Click += (_, _) => { _settings.Primary = a; _settings.Secondary = b; };
-            colors.Controls.Add(sw);
+            int idx = i;
+            var pal = Palette.All[i];
+            var sw = new Button { Width = 32, Height = 32, FlatStyle = FlatStyle.Flat, BackColor = pal.Primary, Cursor = Cursors.Hand, Margin = new Padding(0, 2, 8, 2) };
+            sw.FlatAppearance.BorderColor = Color.White;
+            sw.Paint += (_, e) =>   // mitad inferior derecha con el color secundario
+            {
+                using var b = new SolidBrush(pal.Secondary);
+                e.Graphics.FillPolygon(b, new[] { new Point(sw.Width, 0), new Point(sw.Width, sw.Height), new Point(0, sw.Height) });
+            };
+            sw.Click += (_, _) => ApplyPalette(idx);
+            new ToolTip().SetToolTip(sw, pal.Name);
+            _swatches.Add(sw); colors.Controls.Add(sw);
+        }
+        string[] names = { "Principal", "Secundario", "Fondo" };
+        for (int i = 0; i < 3; i++)
+        {
+            int idx = i;
+            var b = new Button { Text = names[i], Width = 76, Height = 26, FlatStyle = FlatStyle.Flat, Font = Theme.F(7.5f, FontStyle.Bold), Cursor = Cursors.Hand, Margin = new Padding(0, 8, 6, 0) };
+            b.FlatAppearance.BorderColor = Color.FromArgb(80, 80, 80);
+            b.Click += (_, _) => PickCustomColor(idx);
+            _customColor[i] = b; colors.Controls.Add(b);
         }
 
-        var card = new Panel { Dock = DockStyle.Bottom, Height = 330, BackColor = Theme.Card, Padding = new Padding(16) };
-        var lbl = new Label { Text = "Now Playing", ForeColor = Color.White, Font = Theme.F(8, FontStyle.Bold), AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Top, Height = 24 };
+        // --- Now Playing ---
+        var card = new Panel { Dock = DockStyle.Bottom, Height = 300, BackColor = Theme.Card, Padding = new Padding(16, 12, 16, 12) };
+        var lbl = new Label { Text = "Now Playing", ForeColor = Color.White, Font = Theme.F(8, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Top, Height = 24 };
         _title.Text = "Sin cancion"; _title.ForeColor = Color.White; _title.Font = Theme.F(12, FontStyle.Bold); _title.AutoEllipsis = true;
-        _title.TextAlign = ContentAlignment.MiddleCenter; _title.Dock = DockStyle.Top; _title.Height = 30;
-        _subtitle.Text = "Archivo local"; _subtitle.ForeColor = Theme.TextDim; _subtitle.Font = Theme.F(8); _subtitle.TextAlign = ContentAlignment.MiddleCenter; _subtitle.Dock = DockStyle.Top; _subtitle.Height = 20;
+        _title.TextAlign = ContentAlignment.MiddleCenter; _title.Dock = DockStyle.Top; _title.Height = 32;
+        _subtitle.Text = "Archivo local"; _subtitle.ForeColor = Theme.TextDim; _subtitle.Font = Theme.F(8); _subtitle.TextAlign = ContentAlignment.MiddleCenter; _subtitle.Dock = DockStyle.Top; _subtitle.Height = 22;
 
-        _seek.Dock = DockStyle.Top; _seek.BackColor = Theme.Card; _seek.Margin = new Padding(0, 12, 0, 0);
+        _seek.Dock = DockStyle.Top; _seek.BackColor = Theme.Card;
         _seek.UserChanged += (_, _) => { if (_player.IsLoaded) _player.Position = TimeSpan.FromSeconds(_player.Duration.TotalSeconds * _seek.Value); };
         var times = new Panel { Dock = DockStyle.Top, Height = 20, BackColor = Theme.Card };
         _timeLeft.Text = "0:00"; _timeRight.Text = "0:00";
@@ -148,32 +199,65 @@ public sealed class MainForm : Form
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 60, BackColor = Theme.Card, Padding = new Padding(40, 8, 0, 0) };
         buttons.Controls.Add(IconButton("⏮", 34, Prev));
-        var play = IconButton("▶", 44, TogglePlay); play.BackColor = Color.White; play.ForeColor = Theme.Card;
-        buttons.Controls.Add(play); _play = play;
+        _play = IconButton("▶", 44, TogglePlay); _play.BackColor = Color.White; _play.ForeColor = Theme.Card;
+        buttons.Controls.Add(_play);
         buttons.Controls.Add(IconButton("⏭", 34, Next));
 
         var vlabel = new Label { Text = "Volumen", ForeColor = Theme.TextDim, Font = Theme.F(8), Dock = DockStyle.Top, Height = 20 };
         _volume.Dock = DockStyle.Top; _volume.BackColor = Theme.Card; _volume.Value = _player.Volume;
         _volume.UserChanged += (_, _) => _player.Volume = (float)_volume.Value;
 
-        // el orden de Add es inverso al visual en Dock.Top
+        // con Dock.Top el ultimo agregado queda arriba
         card.Controls.Add(_volume); card.Controls.Add(vlabel); card.Controls.Add(buttons);
         card.Controls.Add(times); card.Controls.Add(_seek); card.Controls.Add(_subtitle); card.Controls.Add(_title); card.Controls.Add(lbl);
 
-        p.Controls.Add(card); p.Controls.Add(colors);
+        p.Controls.Add(card); p.Controls.Add(colors); p.Controls.Add(analysis);
         return p;
     }
 
     private static Button IconButton(string glyph, int size, Action click)
     {
-        var b = new Button { Text = glyph, Width = size, Height = size, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Theme.Card, Font = new Font("Segoe UI Symbol", size > 40 ? 14 : 12), Cursor = Cursors.Hand, Margin = new Padding(8, 0, 8, 0) };
+        var b = new Button { Text = glyph, Width = size, Height = size, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Theme.Card, Font = new Font("Segoe UI Symbol", size > 40 ? 14 : 12), Cursor = Cursors.Hand, Margin = new Padding(8, 0, 8, 0), TabStop = false };
         b.FlatAppearance.BorderSize = 0;
         b.Click += (_, _) => click();
-        b.SizeChanged += (_, _) => { var gp = new System.Drawing.Drawing2D.GraphicsPath(); gp.AddEllipse(0, 0, b.Width, b.Height); b.Region = new Region(gp); };
+        var gp = new System.Drawing.Drawing2D.GraphicsPath(); gp.AddEllipse(0, 0, size, size); b.Region = new Region(gp);
         return b;
     }
 
-    // ---------------- Logica ----------------
+    // =============== Personalizacion ===============
+    private void ApplyPalette(int i)
+    {
+        var p = Palette.All[i];
+        _settings.Primary = p.Primary; _settings.Secondary = p.Secondary; _settings.Background = p.Background;
+        for (int k = 0; k < _swatches.Count; k++) _swatches[k].FlatAppearance.BorderSize = k == i ? 2 : 0;
+        RefreshColorButtons();
+    }
+
+    private void PickCustomColor(int which)
+    {
+        Color cur = which switch { 0 => _settings.Primary, 1 => _settings.Secondary, _ => _settings.Background };
+        using var dlg = new ColorDialog { Color = cur, FullOpen = true };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        if (which == 0) _settings.Primary = dlg.Color;
+        else if (which == 1) _settings.Secondary = dlg.Color;
+        else _settings.Background = dlg.Color;
+        foreach (var s in _swatches) s.FlatAppearance.BorderSize = 0;   // ya no es una paleta predefinida
+        RefreshColorButtons();
+    }
+
+    private void RefreshColorButtons()
+    {
+        Color[] c = { _settings.Primary, _settings.Secondary, _settings.Background };
+        for (int i = 0; i < 3; i++)
+        {
+            if (_customColor[i] == null) continue;
+            _customColor[i].BackColor = c[i];
+            _customColor[i].ForeColor = c[i].GetBrightness() > 0.55f ? Color.Black : Color.White;
+        }
+        foreach (var m in new[] { _bass, _mid, _treble }) m.BarColor = _settings.Primary;
+        _rms.BarColor = _settings.Secondary;
+    }
+
     private void SelectEffect(int i)
     {
         _current = _visualizers[i];
@@ -184,15 +268,23 @@ public sealed class MainForm : Form
         }
     }
 
+    // =============== Biblioteca ===============
     private void OpenFiles()
     {
-        using var dlg = new OpenFileDialog { Filter = "Audio (*.mp3;*.wav)|*.mp3;*.wav", Multiselect = true };
-        if (dlg.ShowDialog() != DialogResult.OK) return;
+        using var dlg = new OpenFileDialog { Filter = AudioFilter, Multiselect = true };
+        if (dlg.ShowDialog(this) == DialogResult.OK) AddFiles(dlg.FileNames);
+    }
+
+    private void AddFiles(IEnumerable<string> files)
+    {
         bool first = _list.Items.Count == 0;
-        foreach (var f in dlg.FileNames)
+        foreach (var f in files)
         {
-            string dur = "-";
-            try { using var r = new NAudio.Wave.AudioFileReader(f); dur = $"{(int)r.TotalTime.TotalMinutes}:{r.TotalTime.Seconds:00}"; } catch { continue; }
+            var ext = Path.GetExtension(f).ToLowerInvariant();
+            if (ext != ".mp3" && ext != ".wav") continue;
+            string dur;
+            try { using var r = new NAudio.Wave.AudioFileReader(f); dur = Fmt(r.TotalTime); }
+            catch { continue; }   // archivo corrupto o formato no soportado: se ignora
             var it = new ListViewItem((_list.Items.Count + 1).ToString());
             it.SubItems.Add(Path.GetFileNameWithoutExtension(f)); it.SubItems.Add(dur); it.SubItems.Add(f);
             _list.Items.Add(it);
@@ -200,17 +292,40 @@ public sealed class MainForm : Form
         if (first && _list.Items.Count > 0) PlayIndex(0);
     }
 
+    private void ClearList()
+    {
+        _player.Stop();
+        _list.Items.Clear();
+        _index = -1;
+        _title.Text = "Sin cancion"; _heroTitle.Text = "Abre o arrastra canciones aqui";
+        _timeLeft.Text = _timeRight.Text = "0:00"; _seek.Value = 0;
+        UpdatePlayIcon();
+    }
+
+    private void EnableDrop(Control c)
+    {
+        c.AllowDrop = true;
+        c.DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+        c.DragDrop += (_, e) => { if (e.Data?.GetData(DataFormats.FileDrop) is string[] files) AddFiles(files); };
+    }
+
+    // =============== Reproduccion ===============
     private void PlayIndex(int i)
     {
         if (i < 0 || i >= _list.Items.Count) return;
-        _index = i;
-        for (int k = 0; k < _list.Items.Count; k++) { _list.Items[k].BackColor = k == i ? Theme.Selected : _list.BackColor; _list.Items[k].Font = new Font(_list.Font, k == i ? FontStyle.Bold : FontStyle.Regular); }
         try
         {
             _player.Load(_list.Items[i].SubItems[3].Text);
             _player.Play();
         }
-        catch (Exception ex) { MessageBox.Show("No se pudo reproducir: " + ex.Message); return; }
+        catch (Exception ex) { MessageBox.Show(this, "No se pudo reproducir: " + ex.Message, "DreamMusic"); return; }
+        _index = i;
+        for (int k = 0; k < _list.Items.Count; k++)
+        {
+            _list.Items[k].BackColor = k == i ? Theme.Selected : _list.BackColor;
+            _list.Items[k].Font = k == i ? _rowFontBold : _rowFont;
+        }
+        _list.Items[i].EnsureVisible();
         _title.Text = _heroTitle.Text = _list.Items[i].SubItems[1].Text;
         _timeRight.Text = Fmt(_player.Duration);
         UpdatePlayIcon();
@@ -223,16 +338,69 @@ public sealed class MainForm : Form
         UpdatePlayIcon();
     }
     private void Next() { if (_list.Items.Count > 0) PlayIndex((_index + 1) % _list.Items.Count); }
-    private void Prev() { if (_list.Items.Count > 0) PlayIndex((_index - 1 + _list.Items.Count) % _list.Items.Count); }
+    private void Prev()
+    {
+        if (_list.Items.Count == 0) return;
+        if (_player.Position.TotalSeconds > 3) { _player.Position = TimeSpan.Zero; return; }   // como Spotify
+        PlayIndex((_index - 1 + _list.Items.Count) % _list.Items.Count);
+    }
+    private void Seek(double seconds)
+    {
+        if (!_player.IsLoaded) return;
+        var t = _player.Position.TotalSeconds + seconds;
+        _player.Position = TimeSpan.FromSeconds(Math.Clamp(t, 0, _player.Duration.TotalSeconds - 0.5));
+    }
+    private void ChangeVolume(float delta) { _player.Volume += delta; _volume.Value = _player.Volume; }
     private void UpdatePlayIcon() => _play.Text = _player.IsPlaying ? "⏸" : "▶";
     private static string Fmt(TimeSpan t) => $"{(int)t.TotalMinutes}:{t.Seconds:00}";
 
+    // =============== Teclado y pantalla completa ===============
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData) => HandleKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
+
+    private bool HandleKey(Keys k)
+    {
+        switch (k)
+        {
+            case Keys.Space: TogglePlay(); return true;
+            case Keys.Right: Seek(5); return true;
+            case Keys.Left: Seek(-5); return true;
+            case Keys.Up: ChangeVolume(0.05f); return true;
+            case Keys.Down: ChangeVolume(-0.05f); return true;
+            case Keys.N: Next(); return true;
+            case Keys.P: Prev(); return true;
+            case Keys.F11: ToggleFullscreen(); return true;
+            case Keys.Escape when _fullscreen != null: ToggleFullscreen(); return true;
+            default: return false;
+        }
+    }
+
+    private void ToggleFullscreen()
+    {
+        if (_fullscreen != null) { _fullscreen.Close(); return; }
+        var pb = new PictureBox { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.StretchImage, BackColor = Color.Black };
+        var f = new Form { FormBorderStyle = FormBorderStyle.None, WindowState = FormWindowState.Maximized, BackColor = Color.Black, KeyPreview = true, ShowInTaskbar = false, Text = "DreamMusic" };
+        f.Controls.Add(pb);
+        f.KeyDown += (_, e) => e.Handled = HandleKey(e.KeyCode);
+        pb.DoubleClick += (_, _) => f.Close();
+        f.FormClosed += (_, _) => { _target = _view; _fullscreen = null; var img = pb.Image; pb.Image = null; img?.Dispose(); };
+        _fullscreen = f; _target = pb;
+        f.Show(this);
+    }
+
+    // =============== Bucle de render (~60 fps) ===============
     private void Frame()
     {
-        if (_view.Width > 10 && _view.Height > 10 && (_canvas.Width != _view.Width || _canvas.Height != _view.Height))
-            _canvas = new PixelCanvas(_view.Width, _view.Height);
-        _current.Render(_canvas, _player.GetFeatures(), _settings, _timer.Interval / 1000.0);
-        var old = _view.Image; _view.Image = _canvas.ToBitmap(); old?.Dispose();
+        // en pantalla completa se renderiza a media resolucion para mantener la fluidez
+        int scale = _target == _view ? 1 : 2;
+        int w = Math.Max(10, _target.Width / scale), h = Math.Max(10, _target.Height / scale);
+        if (_canvas.Width != w || _canvas.Height != h) _canvas = new PixelCanvas(w, h);
+
+        var features = _player.GetFeatures();
+        _current.Render(_canvas, features, _settings, _timer.Interval / 1000.0);
+        var old = _target.Image; _target.Image = _canvas.ToBitmap(); old?.Dispose();
+
+        _bass.SetLevel(features.Bass); _mid.SetLevel(features.Mid); _treble.SetLevel(features.Treble);
+        _rms.SetLevel(features.Rms * 3f);   // el RMS de musica real ronda 0.1-0.3
 
         if (_player.IsLoaded && !_seek.Dragging && _player.Duration.TotalSeconds > 0)
         {
@@ -241,5 +409,11 @@ public sealed class MainForm : Form
         }
     }
 
-    protected override void OnFormClosed(FormClosedEventArgs e) { _timer.Stop(); _player.Dispose(); base.OnFormClosed(e); }
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _timer.Stop();
+        _fullscreen?.Close();
+        _player.Dispose();
+        base.OnFormClosed(e);
+    }
 }
