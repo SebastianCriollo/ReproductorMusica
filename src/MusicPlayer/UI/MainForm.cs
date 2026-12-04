@@ -26,7 +26,12 @@ public sealed class MainForm : Form
     private Form? _fullscreen;
 
     private readonly ListView _list = new();
-    private readonly Label _title = new(), _subtitle = new(), _timeLeft = new(), _timeRight = new(), _heroTitle = new();
+    private readonly Label _title = new(), _subtitle = new(), _timeLeft = new(), _timeRight = new(), _heroTitle = new(), _heroArtist = new();
+    private readonly List<TrackInfo> _tracks = new();
+    private readonly ImageList _thumbs = new() { ImageSize = new Size(32, 32), ColorDepth = ColorDepth.Depth32Bit };
+    private readonly PictureBox _cover = new(), _heroCover = new();
+    private readonly Image _defaultCover = TrackInfo.DefaultCover(240);
+    private Image? _currentCover;   // caratula de la cancion actual (se libera al cambiar)
     private readonly SliderBar _seek = new(), _volume = new(), _sensitivity = new(), _smoothing = new();
     private Button _play = null!;
     private readonly List<Label> _effectItems = new();
@@ -126,10 +131,14 @@ public sealed class MainForm : Form
             tabs.Controls.Add(new Label { Text = s, ForeColor = Color.White, Font = Theme.F(9, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 12, 26, 0) });
         t.Controls.Add(tabs, 0, 0);
 
+        _heroCover.Size = new Size(110, 110); _heroCover.Location = new Point(20, 20);
+        _heroCover.SizeMode = PictureBoxSizeMode.Zoom; _heroCover.BackColor = Color.Transparent; _heroCover.Image = _defaultCover;
         _heroTitle.Text = "Abre o arrastra canciones aqui";
         _heroTitle.ForeColor = Color.White; _heroTitle.BackColor = Color.Transparent;
-        _heroTitle.Font = Theme.F(18, FontStyle.Bold); _heroTitle.AutoSize = true; _heroTitle.Location = new Point(24, 18);
-        _view.Controls.Add(_heroTitle);
+        _heroTitle.Font = Theme.F(18, FontStyle.Bold); _heroTitle.AutoSize = true; _heroTitle.Location = new Point(142, 42);
+        _heroArtist.Text = "Biblioteca local"; _heroArtist.ForeColor = Theme.TextDim; _heroArtist.BackColor = Color.Transparent;
+        _heroArtist.Font = Theme.F(10); _heroArtist.AutoSize = true; _heroArtist.Location = new Point(146, 80);
+        _view.Controls.Add(_heroCover); _view.Controls.Add(_heroTitle); _view.Controls.Add(_heroArtist);
         _view.DoubleClick += (_, _) => ToggleFullscreen();
         t.Controls.Add(_view, 0, 1);
 
@@ -137,7 +146,9 @@ public sealed class MainForm : Form
 
         _list.Dock = DockStyle.Fill; _list.View = View.Details; _list.FullRowSelect = true; _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
         _list.BackColor = Color.FromArgb(28, 8, 8); _list.ForeColor = Color.White; _list.BorderStyle = BorderStyle.None; _list.Font = _rowFont;
-        _list.Columns.Add("#", 40); _list.Columns.Add("Titulo", 360); _list.Columns.Add("Duracion", 90); _list.Columns.Add("Ruta", 400);
+        _list.Columns.Add("#", 64); _list.Columns.Add("Titulo", 260); _list.Columns.Add("Artista", 170); _list.Columns.Add("Album", 170); _list.Columns.Add("Duracion", 70);
+        _thumbs.Images.Add(TrackInfo.DefaultCover(32));   // indice 0 = sin caratula
+        _list.SmallImageList = _thumbs;
         _list.DoubleClick += (_, _) => { if (_list.SelectedIndices.Count > 0) PlayIndex(_list.SelectedIndices[0]); };
         t.Controls.Add(_list, 0, 3);
 
@@ -184,10 +195,11 @@ public sealed class MainForm : Form
         }
 
         // --- Now Playing ---
-        var card = new Panel { Dock = DockStyle.Bottom, Height = 300, BackColor = Theme.Card, Padding = new Padding(16, 12, 16, 12) };
+        var card = new Panel { Dock = DockStyle.Bottom, Height = 340, BackColor = Theme.Card, Padding = new Padding(16, 12, 16, 12) };
         var lbl = new Label { Text = "Now Playing", ForeColor = Color.White, Font = Theme.F(8, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Top, Height = 24 };
         _title.Text = "Sin cancion"; _title.ForeColor = Color.White; _title.Font = Theme.F(12, FontStyle.Bold); _title.AutoEllipsis = true;
         _title.TextAlign = ContentAlignment.MiddleCenter; _title.Dock = DockStyle.Top; _title.Height = 32;
+        _cover.Dock = DockStyle.Top; _cover.Height = 96; _cover.SizeMode = PictureBoxSizeMode.Zoom; _cover.BackColor = Theme.Card; _cover.Image = _defaultCover;
         _subtitle.Text = "Archivo local"; _subtitle.ForeColor = Theme.TextDim; _subtitle.Font = Theme.F(8); _subtitle.TextAlign = ContentAlignment.MiddleCenter; _subtitle.Dock = DockStyle.Top; _subtitle.Height = 22;
 
         _seek.Dock = DockStyle.Top; _seek.BackColor = Theme.Card;
@@ -209,7 +221,7 @@ public sealed class MainForm : Form
 
         // con Dock.Top el ultimo agregado queda arriba
         card.Controls.Add(_volume); card.Controls.Add(vlabel); card.Controls.Add(buttons);
-        card.Controls.Add(times); card.Controls.Add(_seek); card.Controls.Add(_subtitle); card.Controls.Add(_title); card.Controls.Add(lbl);
+        card.Controls.Add(times); card.Controls.Add(_seek); card.Controls.Add(_subtitle); card.Controls.Add(_title); card.Controls.Add(_cover); card.Controls.Add(lbl);
 
         p.Controls.Add(card); p.Controls.Add(colors); p.Controls.Add(analysis);
         return p;
@@ -282,12 +294,18 @@ public sealed class MainForm : Form
         {
             var ext = Path.GetExtension(f).ToLowerInvariant();
             if (ext != ".mp3" && ext != ".wav") continue;
-            string dur;
-            try { using var r = new NAudio.Wave.AudioFileReader(f); dur = Fmt(r.TotalTime); }
+            TrackInfo t;
+            try { t = TrackInfo.Load(f); }
             catch { continue; }   // archivo corrupto o formato no soportado: se ignora
-            var it = new ListViewItem((_list.Items.Count + 1).ToString());
-            it.SubItems.Add(Path.GetFileNameWithoutExtension(f)); it.SubItems.Add(dur); it.SubItems.Add(f);
+
+            int img = 0;
+            using (var thumb = t.LoadCover(32))
+                if (thumb != null) { _thumbs.Images.Add(thumb); img = _thumbs.Images.Count - 1; }
+
+            var it = new ListViewItem((_list.Items.Count + 1).ToString(), img);
+            it.SubItems.Add(t.Title); it.SubItems.Add(t.Artist); it.SubItems.Add(t.Album); it.SubItems.Add(Fmt(t.Duration));
             _list.Items.Add(it);
+            _tracks.Add(t);
         }
         if (first && _list.Items.Count > 0) PlayIndex(0);
     }
@@ -296,8 +314,12 @@ public sealed class MainForm : Form
     {
         _player.Stop();
         _list.Items.Clear();
+        _tracks.Clear();
+        while (_thumbs.Images.Count > 1) { var im = _thumbs.Images[1]; _thumbs.Images.RemoveAt(1); im.Dispose(); }
         _index = -1;
         _title.Text = "Sin cancion"; _heroTitle.Text = "Abre o arrastra canciones aqui";
+        _subtitle.Text = "Archivo local"; _heroArtist.Text = "Biblioteca local";
+        SetCover(null);
         _timeLeft.Text = _timeRight.Text = "0:00"; _seek.Value = 0;
         UpdatePlayIcon();
     }
@@ -315,7 +337,7 @@ public sealed class MainForm : Form
         if (i < 0 || i >= _list.Items.Count) return;
         try
         {
-            _player.Load(_list.Items[i].SubItems[3].Text);
+            _player.Load(_tracks[i].Path);
             _player.Play();
         }
         catch (Exception ex) { MessageBox.Show(this, "No se pudo reproducir: " + ex.Message, "DreamMusic"); return; }
@@ -326,9 +348,22 @@ public sealed class MainForm : Form
             _list.Items[k].Font = k == i ? _rowFontBold : _rowFont;
         }
         _list.Items[i].EnsureVisible();
-        _title.Text = _heroTitle.Text = _list.Items[i].SubItems[1].Text;
+        var t = _tracks[i];
+        _title.Text = _heroTitle.Text = t.Title;
+        _subtitle.Text = t.Artist;
+        _heroArtist.Text = t.Album == "-" ? t.Artist : $"{t.Artist}  ·  {t.Album}";
+        SetCover(t.LoadCover(240));
         _timeRight.Text = Fmt(_player.Duration);
         UpdatePlayIcon();
+    }
+
+    /// <summary>Muestra la caratula en el banner y en "Now Playing" (o la imagen por defecto).</summary>
+    private void SetCover(Image? cover)
+    {
+        var shown = cover ?? _defaultCover;
+        _cover.Image = shown; _heroCover.Image = shown;
+        _currentCover?.Dispose();
+        _currentCover = cover;
     }
 
     private void TogglePlay()
@@ -414,6 +449,7 @@ public sealed class MainForm : Form
         _timer.Stop();
         _fullscreen?.Close();
         _player.Dispose();
+        _currentCover?.Dispose();
         base.OnFormClosed(e);
     }
 }
