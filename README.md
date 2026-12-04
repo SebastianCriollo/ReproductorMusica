@@ -2,14 +2,15 @@
 
 C# / WinForms / NAudio (solo audio). Todos los graficos se dibujan con algoritmos propios sobre `PixelCanvas`.
 
-## Reparto del equipo
+## Reparto del equipo (3 integrantes)
 
 | Persona | Rama base | Carpetas | Entrega |
 |---|---|---|---|
-| **A - Audio** | `feature/audio` | `Audio/` | Cargar MP3/WAV, play/pausa/stop/volumen, FFT, bandas, RMS, `AudioFeatures` |
-| **B - Raster** | `feature/raster` | `Raster/`, visualizadores 2D | DDA, Bresenham, punto medio (circulo/elipse), Flood Fill, efectos: barras de espectro, circulos/elipses/poligonos |
-| **C - Curvas/3D** | `feature/curves-3d` | `Curves/`, `Clipping/`, `Geometry3D/` | Bezier, B-Spline, Cohen-Sutherland, Sutherland-Hodgman, transformaciones 2D/3D, perspectiva, wireframe |
-| **D - UI/Informe** | `feature/ui` | `UI/`, `Core/`, `docs/` | Interfaz segun Figma, seleccion de efectos y colores, integracion, informe y sustentacion |
+| **1 - Audio + UI** | `feature/audio-ui` | `Audio/`, `UI/`, `Core/` | FFT, bandas de frecuencia, RMS, graves/medios/agudos en `AudioFeatures`; pulir la interfaz segun Figma (personalizacion de efectos y colores); integracion final |
+| **2 - Raster y efectos 2D** | `feature/raster` | `Raster/`, `Visualizers/` (2D) | Punto medio (circulo/elipse), Flood Fill (DDA y Bresenham ya estan); efectos: barras de espectro, circulos/elipses/poligonos sincronizados, transformaciones 2D segun el audio |
+| **3 - Curvas, recorte y 3D** | `feature/curves-3d` | `Curves/`, `Clipping/`, `Geometry3D/` | Bezier, B-Spline, Cohen-Sutherland, Sutherland-Hodgman, matrices 2D/3D, perspectiva y wireframe, con sus visualizadores |
+
+**Informe y sustentacion:** cada persona redacta en `docs/` la seccion de sus algoritmos (teoria, codigo, capturas). Todos deben poder explicar todo el proyecto.
 
 Contratos compartidos (no cambiar sin avisar): `Core/PixelCanvas.cs`, `Core/AudioFeatures.cs`, `Core/IVisualizer.cs`.
 
