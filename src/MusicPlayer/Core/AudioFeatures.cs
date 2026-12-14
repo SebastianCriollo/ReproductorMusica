@@ -1,6 +1,6 @@
 namespace MusicPlayer.Core;
 
-/// <summary>Contrato entre el modulo de audio (Persona A) y los visualizadores (B, C).</summary>
+/// <summary>Contrato entre el modulo de audio (Persona 1) y los visualizadores (Personas 2 y 3).</summary>
 public sealed class AudioFeatures
 {
     /// <summary>Muestras recientes de la forma de onda, valores -1..1.</summary>
