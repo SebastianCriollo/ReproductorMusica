@@ -9,6 +9,7 @@ public static class VisualizerRegistry
     {
         new WaveformVisualizer(),
         new SpectrumBarsVisualizer(),
+        new AudioShapesVisualizer(),
         // new BezierVisualizer(),         // Persona 3
         // new WireframeVisualizer(),      // Persona 3
     };
