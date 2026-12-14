@@ -152,7 +152,7 @@ public sealed class AudioShapesVisualizer : IVisualizer
         for (int y = bounds.Top; y < bounds.Bottom; y++)
             for (int x = bounds.Left; x < bounds.Right; x++)
             {
-                int pixel = canvas.Pixels[y * canvas.Width + x];
+                int pixel = _glow[y * canvas.Width + x];
                 int r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
                 if (Math.Max(r - background.R, Math.Max(g - background.G, b - background.B)) < 90) continue;
                 for (int offset = -2; offset <= 2; offset++)
@@ -165,18 +165,13 @@ public sealed class AudioShapesVisualizer : IVisualizer
                 {
                     if (distance == 0 || !bounds.Contains(px, py)) return;
                     float strength = distance == 1 ? 0.30f : 0.10f;
-                    int index = py * canvas.Width + px, old = _glow[index];
+                    int index = py * canvas.Width + px, old = canvas.Pixels[index];
                     int nr = Math.Max((old >> 16) & 255, (int)(background.R + (r - background.R) * strength));
                     int ng = Math.Max((old >> 8) & 255, (int)(background.G + (g - background.G) * strength));
                     int nb = Math.Max(old & 255, (int)(background.B + (b - background.B) * strength));
-                    _glow[index] = unchecked((int)0xff000000) | (nr << 16) | (ng << 8) | nb;
+                    canvas.SetPixel(px, py, Color.FromArgb(nr, ng, nb));
                 }
             }
-        // Las escrituras finales siguen respetando SetPixel y el viewport del proyecto.
-        for (int y = bounds.Top; y < bounds.Bottom; y++)
-            for (int x = bounds.Left; x < bounds.Right; x++)
-                if (_glow[y * canvas.Width + x] != canvas.Pixels[y * canvas.Width + x])
-                    canvas.SetPixel(x, y, Color.FromArgb(_glow[y * canvas.Width + x]));
     }
 
     private void Segment(PixelCanvas canvas, Vector2 a, Vector2 b, Color color)

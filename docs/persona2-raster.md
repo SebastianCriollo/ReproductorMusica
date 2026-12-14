@@ -30,16 +30,19 @@ El efecto rellena el interior del círculo. Las barras se rellenan con segmentos
 
 ## Figuras sincronizadas y transformaciones
 
-`AudioShapesVisualizer` dibuja un círculo relleno, una elipse y un hexágono:
+`AudioShapesVisualizer` compone un núcleo pequeño relleno, anillos por punto medio, seis coronas hexagonales en contrarrotación, tres órbitas inclinadas con nueve satélites y una constelación tenue. La composición ocupa el ancho del lienzo sin añadir barras ni formas de onda a este efecto. Los halos se calculan sobre píxeles con un buffer reutilizable y se escriben mediante `SetPixel`; no se utilizan filtros gráficos externos.
 
 | Característica | Respuesta |
 |---|---|
-| Bass | Radio del círculo y escala del hexágono |
-| Mid | Velocidad angular y radio horizontal de la elipse |
-| Treble | Mezcla de colores, desplazamiento del centro y radio vertical de la elipse |
+| Bass | Escala del núcleo y coronas; detección de impactos para frentes expansivos y chispas |
+| Mid | Velocidad de contrarrotación y radio horizontal de la elipse |
+| Treble | Tamaño de los satélites y radio vertical de la elipse |
+| RMS y energía | Mantienen el movimiento visible durante música con medios bajos |
 | dt | Integra el giro en segundos; limita pausas grandes a 0,1 s |
 
 `PolygonTransform` transforma vértices locales con `T * R * S`: primero escala, después rota y por último traslada. El giro usa radianes. Se reutiliza un hexágono de radio unitario para no acumular errores sobre vértices ya transformados.
+
+La detección de impactos compara graves actuales con su promedio exponencial reciente, con un mínimo de 220 ms entre disparos. No es un detector de BPM: responde a aumentos de energía grave y evita emitir pulsos continuamente ante un nivel sostenido. Hay como máximo cinco frentes activos, que expiran en 1,2 s. El suavizado y la integración dependen de `dt`, no del número de frames. En silencio el movimiento se amortigua hasta reposo. Las órbitas se discretizan por segmentos `Line`; se conservan círculo y elipse por punto medio y Flood Fill en el núcleo.
 
 **Dependencia de Persona 3:** en la versión inicial, los métodos de `Matrix3` lanzan `NotImplementedException`. Se comprueba su disponibilidad una vez por ejecución. Mientras están pendientes se aplica la fórmula equivalente `x'=sx*x*cos(a)-sy*y*sin(a)+tx`, `y'=sx*x*sin(a)+sy*y*cos(a)+ty`. Al completar y recompilar `Matrix3`, se utiliza automáticamente la composición de matrices. La ruta real de matrices requiere volver a ejecutar las pruebas después de integrar el trabajo de Damian; no se declara verificada mientras esa dependencia esté incompleta.
 
@@ -53,6 +56,12 @@ dotnet run --project tests/RasterChecks
 ```
 
 Las comprobaciones revisan extremos, simetrías, error radial, radios degenerados, cierre del polígono, relleno de 480.000 píxeles, viewport, bandas vacías, colores, tamaños pequeños, reacción al audio y orden de transformaciones. El ejecutable de pruebas enlaza los archivos reales, sin duplicar algoritmos ni depender de paquetes de pruebas externos.
+
+El rediseño también comprueba movimiento con medios a cero, fotogramas idénticos con `dt=0`, reposo tras silencio y valores no finitos. `dotnet run --project tests/RasterChecks -- --animation` guarda 90 fotogramas PNG en el directorio de salida de pruebas y mide el tiempo de render con audio sintético. La animación ilustrativa `img/raster-orbital.gif` se ensambla con `docs/scripts/animacion_raster.py`; no representa una captura de reproducción real.
+
+Medición local de referencia: 6,44 ms por frame en promedio a 800×440, compilación Release y 90 frames de audio sintético, excluyendo la escritura de PNG. No incluye el audio ni la interfaz. Para probar con optimizaciones: `dotnet run -c Release --project src/MusicPlayer`.
+
+![Vista animada con audio sintetico](img/raster-orbital.gif)
 
 Para regenerar las imágenes de render con audio sintético:
 

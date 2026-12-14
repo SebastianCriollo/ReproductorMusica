@@ -78,6 +78,48 @@ var transformed = transform.Apply(source, new(10, 20), new(2, 3), MathF.PI / 2);
 Check(System.Numerics.Vector2.Distance(transformed.Vertices[0], new(10, 22)) < 0.0001f, "Orden escala-rotacion-traslacion");
 Check(source.Vertices[0] == new System.Numerics.Vector2(1, 0), "Vertices originales inmutados");
 Console.WriteLine($"OK: transformaciones. Matrix3 disponible: {PolygonTransform.Matrix3Available}");
+// Un grave sostenido con medios a cero debe seguir produciendo movimiento visible.
+var orbital = new MusicPlayer.Visualizers.AudioShapesVisualizer();
+var scene = new PixelCanvas(640, 360);
+var sustained = new AudioFeatures { Bass = 0.35f, Mid = 0, Treble = 0.15f, Rms = 0.12f };
+for (int i = 0; i < 90; i++) orbital.Render(scene, sustained, settings, 1.0 / 60);
+int[] beforeMotion = (int[])scene.Pixels.Clone();
+for (int i = 0; i < 20; i++) orbital.Render(scene, sustained, settings, 1.0 / 60);
+Check(beforeMotion.Where((pixel, i) => pixel != scene.Pixels[i]).Count() > 1500,
+    "Movimiento visible con medios a cero");
+orbital.Render(scene, sustained, settings, 0);
+int[] frozen = (int[])scene.Pixels.Clone();
+orbital.Render(scene, sustained, settings, 0);
+Check(frozen.SequenceEqual(scene.Pixels), "dt cero no avanza la animacion");
+for (int i = 0; i < 300; i++) orbital.Render(scene, new AudioFeatures(), settings, 1.0 / 60);
+int[] resting = (int[])scene.Pixels.Clone();
+for (int i = 0; i < 30; i++) orbital.Render(scene, new AudioFeatures(), settings, 1.0 / 60);
+Check(resting.Where((pixel, i) => pixel != scene.Pixels[i]).Count() < 100, "Reposo despues del silencio");
+orbital.Render(scene, new AudioFeatures { Bass = float.NaN, Mid = float.PositiveInfinity }, settings, double.NaN);
+Console.WriteLine("OK: movimiento con medios bajos, dt cero, silencio y valores no finitos.");
+
+if (args.Contains("--animation"))
+{
+    string frames = Path.Combine(AppContext.BaseDirectory, "preview-frames");
+    Directory.CreateDirectory(frames);
+    var animated = new MusicPlayer.Visualizers.AudioShapesVisualizer();
+    var preview = new PixelCanvas(800, 440);
+    var palette = new VisualSettings { Primary = Color.FromArgb(255, 76, 48), Secondary = Color.FromArgb(255, 183, 54), Background = Color.FromArgb(14, 6, 8) };
+    var watch = System.Diagnostics.Stopwatch.StartNew();
+    double renderMs = 0;
+    for (int frame = 0; frame < 90; frame++)
+    {
+        float t = frame / 30f;
+        float kick = MathF.Exp(-(t % 0.5f) * 13);
+        var audio = new AudioFeatures { Bass = 0.12f + 0.75f * kick, Mid = 0.3f + 0.15f * MathF.Sin(t * 4), Treble = 0.2f + 0.3f * MathF.Abs(MathF.Sin(t * 9)), Rms = 0.2f };
+        double start = watch.Elapsed.TotalMilliseconds;
+        animated.Render(preview, audio, palette, 1.0 / 30);
+        renderMs += watch.Elapsed.TotalMilliseconds - start;
+        using var bitmap = preview.ToBitmap();
+        bitmap.Save(Path.Combine(frames, $"frame-{frame:D3}.png"));
+    }
+    Console.WriteLine($"Preview: {renderMs / 90:F2} ms/frame de render a 800x440; {frames}");
+}
 if (args.Contains("--images"))
 {
     var preview = new PixelCanvas(640, 360);
