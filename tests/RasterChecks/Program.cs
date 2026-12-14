@@ -61,3 +61,13 @@ spectrum.Render(canvas, new AudioFeatures { Bands = Array.Empty<float>() }, sett
 Check(canvas.Pixels.All(p => p == Color.Black.ToArgb()), "Espectro vacio limpia el frame");
 spectrum.Render(new PixelCanvas(1, 1), new AudioFeatures { Bands = new[] { float.NaN, 2f, -1f } }, settings, 0);
 Console.WriteLine("OK: espectro, silencio, bandas variables, colores y canvas pequeno.");
+
+var shapes = new MusicPlayer.Visualizers.AudioShapesVisualizer();
+shapes.Render(canvas, new AudioFeatures(), settings, 0);
+int[] silent = (int[])canvas.Pixels.Clone();
+shapes.Render(canvas, new AudioFeatures { Bass = 1, Mid = 1, Treble = 1 }, settings, 0.1);
+Check(!silent.SequenceEqual(canvas.Pixels), "Figuras reaccionan al audio");
+Check(canvas.GetPixel(0, 0).ToArgb() == Color.Black.ToArgb(), "Relleno no escapa del circulo");
+foreach (int side in new[] { 1, 4, 16, 81 })
+    shapes.Render(new PixelCanvas(side, side), new AudioFeatures { Bass = 1, Mid = 1, Treble = 1 }, settings, 0.016);
+Console.WriteLine("OK: figuras reactivas, relleno y cambios de tamano.");
