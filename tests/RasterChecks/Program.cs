@@ -71,3 +71,18 @@ Check(canvas.GetPixel(0, 0).ToArgb() == Color.Black.ToArgb(), "Relleno no escapa
 foreach (int side in new[] { 1, 4, 16, 81 })
     shapes.Render(new PixelCanvas(side, side), new AudioFeatures { Bass = 1, Mid = 1, Treble = 1 }, settings, 0.016);
 Console.WriteLine("OK: figuras reactivas, relleno y cambios de tamano.");
+
+var transform = new PolygonTransform();
+var source = new Polygon(new[] { new System.Numerics.Vector2(1, 0) }, Color.White);
+var transformed = transform.Apply(source, new(10, 20), new(2, 3), MathF.PI / 2);
+Check(System.Numerics.Vector2.Distance(transformed.Vertices[0], new(10, 22)) < 0.0001f, "Orden escala-rotacion-traslacion");
+Check(source.Vertices[0] == new System.Numerics.Vector2(1, 0), "Vertices originales inmutados");
+Console.WriteLine($"OK: transformaciones. Matrix3 disponible: {PolygonTransform.Matrix3Available}");
+if (args.Contains("--images"))
+{
+    var preview = new PixelCanvas(640, 360);
+    spectrum.Render(preview, new AudioFeatures { Bands = Enumerable.Range(0, 32).Select(i => 0.1f + 0.85f * MathF.Abs(MathF.Sin(i * 0.32f))).ToArray() }, settings, 0);
+    using (var bitmap = preview.ToBitmap()) bitmap.Save("docs/img/raster-espectro.png");
+    shapes.Render(preview, new AudioFeatures { Bass = 0.8f, Mid = 0.7f, Treble = 0.6f }, settings, 0.05);
+    using (var bitmap = preview.ToBitmap()) bitmap.Save("docs/img/raster-figuras.png");
+}

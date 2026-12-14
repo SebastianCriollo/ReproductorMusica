@@ -11,6 +11,8 @@ public sealed class AudioShapesVisualizer : IVisualizer
     private float _angle;
     private readonly Circle _circle = new();
     private readonly Ellipse _ellipse = new();
+    private readonly PolygonTransform _transform = new();
+    private readonly Polygon _hexagon = Polygon.Regular(Vector2.Zero, 1, 6, 0, Color.White);
 
     public void Render(PixelCanvas canvas, AudioFeatures audio, VisualSettings settings, double dt)
     {
@@ -34,7 +36,9 @@ public sealed class AudioShapesVisualizer : IVisualizer
         _ellipse.RadiusX = Math.Max(1, (int)(size * (1.2f + mid * 0.4f)));
         _ellipse.RadiusY = Math.Max(1, (int)(size * (0.6f + treble * 0.4f)));
         _ellipse.Color = settings.Secondary;
-        Polygon polygon = Polygon.Regular(center, size * (1.4f + bass * 0.5f), 6, _angle, color);
+        _hexagon.Color = color;
+        Polygon polygon = _transform.Apply(_hexagon, center,
+            new Vector2(size * (1.4f + bass * 0.5f), size * (1.4f + bass * 0.5f)), _angle);
 
         // Polimorfismo: todas las figuras comparten el contrato Shape.Draw.
         Shape[] shapes = { polygon, _ellipse, _circle };
