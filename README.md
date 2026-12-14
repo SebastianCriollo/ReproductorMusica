@@ -76,14 +76,16 @@ Y en `VisualSettings` los colores que eligio el usuario: `Primary`, `Secondary`,
 
 Archivos: `src/MusicPlayer/Raster/` y `src/MusicPlayer/Visualizers/`
 
-- [ ] `Circle.Draw()` - circulo por **punto medio** (calcular un octante, reflejar en 8)
-- [ ] `Ellipse.Draw()` - elipse por **punto medio** (region 1 y region 2, reflejar en 4)
-- [ ] `Polygon.Draw()` - unir cada vertice con el siguiente usando `Line`
-- [ ] `FloodFill.Fill()` - relleno **iterativo** con `Stack` o `Queue` (la version recursiva desborda la pila)
-- [ ] Efecto **barras de espectro** (`SpectrumBarsVisualizer`): una barra por banda de `Bands`
-- [ ] Efecto de **figuras sincronizadas**: circulos, elipses y poligonos que crecen, giran o cambian de color con `Bass` / `Mid` / `Treble`
-- [ ] **Transformaciones 2D segun el audio** (traslacion, escala, rotacion) usando `Matrix3` de la Persona 3. Mientras no este lista, pueden avanzar con `Polygon.Regular(...)`, que ya acepta rotacion
-- [ ] Informe: `docs/persona2-raster.md`
+- [x] `Circle.Draw()` - circulo por **punto medio** (calcular un octante, reflejar en 8)
+- [x] `Ellipse.Draw()` - elipse por **punto medio** (region 1 y region 2, reflejar en 4)
+- [x] `Polygon.Draw()` - unir cada vertice con el siguiente usando `Line`
+- [x] `FloodFill.Fill()` - relleno **iterativo** con `Stack` o `Queue` (la version recursiva desborda la pila)
+- [x] Efecto **barras de espectro** (`SpectrumBarsVisualizer`): una barra por banda de `Bands`
+- [x] Efecto de **figuras sincronizadas**: circulos, elipses y poligonos que crecen, giran o cambian de color con `Bass` / `Mid` / `Treble`
+- [ ] **Integracion final con Matrix3** de la Persona 3: `PolygonTransform` ya aplica traslacion, escala y rotacion segun el audio con alternativa temporal; falta validar la ruta matricial cuando se implemente `Matrix3`.
+- [x] Informe: `docs/persona2-raster.md` (imagenes de render sintetico; falta prueba manual con musica)
+
+Entregas y dependencias de los cinco PR: `docs/persona2-pull-requests.md`. Comprobaciones: `dotnet run --project tests/RasterChecks`.
 
 Ya implementado para usar: `Line` (DDA y Bresenham), `Polygon.Regular(centro, radio, lados, rotacion, color)`.
 
