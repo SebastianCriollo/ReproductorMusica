@@ -98,6 +98,52 @@ Check(resting.Where((pixel, i) => pixel != scene.Pixels[i]).Count() < 100, "Repo
 orbital.Render(scene, new AudioFeatures { Bass = float.NaN, Mid = float.PositiveInfinity }, settings, double.NaN);
 Console.WriteLine("OK: movimiento con medios bajos, dt cero, silencio y valores no finitos.");
 
+foreach (int fps in new[] { 30, 60, 120 })
+{
+    var tracker = new MusicPlayer.Visualizers.AudioPulseTracker();
+    int beats = 0;
+    float minimum = 1, maximum = 0;
+    for (int frame = 0; frame < fps * 6; frame++)
+    {
+        float phase = frame / (float)fps % 0.5f;
+        // Variacion pequena sobre un nivel alto en dB, como en musica comprimida.
+        float bassLevel = 0.72f + 0.04f * MathF.Exp(-phase * 25);
+        float[] bands = fps == 30 ? Array.Empty<float>() : new float[32];
+        for (int i = 0; i < bands.Length; i++)
+        {
+            float hz = 20 * MathF.Pow(800, (i + 0.5f) / bands.Length);
+            bands[i] = hz >= 40 && hz < 250 ? bassLevel : 0.25f;
+        }
+        var audio = new AudioFeatures { Bands = bands, Bass = bassLevel };
+        tracker.Update(audio, 1f / fps);
+        if (tracker.IsBeat) beats++;
+        if (frame > fps)
+        {
+            minimum = Math.Min(minimum, tracker.Drive);
+            maximum = Math.Max(maximum, tracker.Drive);
+        }
+    }
+    Check(beats >= 10 && beats <= 13, $"Detectar golpes comprimidos a {fps} fps: {beats}");
+    Check(maximum - minimum > 0.25f, "Contraste visible de expansion entre golpes");
+}
+var steadyTracker = new MusicPlayer.Visualizers.AudioPulseTracker();
+int steadyBeats = 0;
+for (int i = 0; i < 360; i++)
+{
+    steadyTracker.Update(new AudioFeatures { Bands = Array.Empty<float>(), Bass = 0.8f }, 1f / 60);
+    if (steadyTracker.IsBeat) steadyBeats++;
+}
+Check(steadyBeats == 1, "Un nivel constante solo tiene un ataque inicial");
+for (int i = 0; i < 300; i++) steadyTracker.Update(new AudioFeatures(), 1f / 60);
+Check(steadyTracker.Drive < 0.0001f && steadyTracker.Impact < 0.0001f && !steadyTracker.IsBeat,
+    "Silencio sin golpes artificiales");
+Console.WriteLine("OK: graves comprimidos a 30/60/120 fps, expansion, nivel sostenido y silencio.");
+var trebleTracker = new MusicPlayer.Visualizers.AudioPulseTracker();
+var trebleOnly = new float[32];
+for (int i = 20; i < trebleOnly.Length; i++) trebleOnly[i] = 0.9f;
+trebleTracker.Update(new AudioFeatures { Bands = trebleOnly, Treble = 0.9f, Rms = 0.2f }, 1f / 60);
+Check(!trebleTracker.IsBeat && trebleTracker.Drive == 0, "Los agudos solos no disparan impactos de graves");
+
 if (args.Contains("--animation"))
 {
     string frames = Path.Combine(AppContext.BaseDirectory, "preview-frames");

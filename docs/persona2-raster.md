@@ -34,7 +34,7 @@ El efecto rellena el interior del círculo. Las barras se rellenan con segmentos
 
 | Característica | Respuesta |
 |---|---|
-| Bass | Escala del núcleo y coronas; detección de impactos para frentes expansivos y chispas |
+| Bass y bandas de 40–250 Hz | Bombeo del núcleo y coronas; impactos, aceleración del giro, apertura de órbitas y chispas |
 | Mid | Velocidad de contrarrotación y radio horizontal de la elipse |
 | Treble | Tamaño de los satélites y radio vertical de la elipse |
 | RMS y energía | Mantienen el movimiento visible durante música con medios bajos |
@@ -42,7 +42,11 @@ El efecto rellena el interior del círculo. Las barras se rellenan con segmentos
 
 `PolygonTransform` transforma vértices locales con `T * R * S`: primero escala, después rota y por último traslada. El giro usa radianes. Se reutiliza un hexágono de radio unitario para no acumular errores sobre vértices ya transformados.
 
-La detección de impactos compara graves actuales con su promedio exponencial reciente, con un mínimo de 220 ms entre disparos. No es un detector de BPM: responde a aumentos de energía grave y evita emitir pulsos continuamente ante un nivel sostenido. Hay como máximo cinco frentes activos, que expiran en 1,2 s. El suavizado y la integración dependen de `dt`, no del número de frames. En silencio el movimiento se amortigua hasta reposo. Las órbitas se discretizan por segmentos `Line`; se conservan círculo y elipse por punto medio y Flood Fill en el núcleo.
+`AudioPulseTracker` toma las bandas de 40–250 Hz e invierte su escala normalizada de −70..0 dB para recuperar contraste de amplitud. Calcula el flujo positivo (aumentos entre frames), lo compara con un umbral adaptado al flujo reciente y limita los disparos a uno cada 180 ms. Usa `Bass` como alternativa si no hay energía en las bandas. La inversión es aproximada si el usuario aplica sensibilidad adicional, pero el umbral relativo sigue adaptándose al nivel. No modifica `FftAnalyzer`, `AudioPlayer`, las barras ni la onda.
+
+La expansión combina contraste respecto a la energía reciente y una envolvente de impacto con ataque rápido y caída corta. Así, una canción con niveles altos y poco variables en dB sigue produciendo bombeo visible. La intensidad también altera momentáneamente la velocidad angular, la apertura de las órbitas y el brillo. No es un detector de BPM: los ataques no representan una transcripción exacta de cada bombo. Un nivel constante no genera golpes repetidos.
+
+Hay como máximo cinco frentes activos, que expiran en 1,2 s. El suavizado y la integración dependen de `dt`, no del número de frames. En silencio el movimiento se amortigua hasta reposo. Las órbitas se discretizan por segmentos `Line`; se conservan círculo y elipse por punto medio y Flood Fill en el núcleo.
 
 **Dependencia de Persona 3:** en la versión inicial, los métodos de `Matrix3` lanzan `NotImplementedException`. Se comprueba su disponibilidad una vez por ejecución. Mientras están pendientes se aplica la fórmula equivalente `x'=sx*x*cos(a)-sy*y*sin(a)+tx`, `y'=sx*x*sin(a)+sy*y*cos(a)+ty`. Al completar y recompilar `Matrix3`, se utiliza automáticamente la composición de matrices. La ruta real de matrices requiere volver a ejecutar las pruebas después de integrar el trabajo de Damian; no se declara verificada mientras esa dependencia esté incompleta.
 
@@ -57,9 +61,21 @@ dotnet run --project tests/RasterChecks
 
 Las comprobaciones revisan extremos, simetrías, error radial, radios degenerados, cierre del polígono, relleno de 480.000 píxeles, viewport, bandas vacías, colores, tamaños pequeños, reacción al audio y orden de transformaciones. El ejecutable de pruebas enlaza los archivos reales, sin duplicar algoritmos ni depender de paquetes de pruebas externos.
 
-El rediseño también comprueba movimiento con medios a cero, fotogramas idénticos con `dt=0`, reposo tras silencio y valores no finitos. `dotnet run --project tests/RasterChecks -- --animation` guarda 90 fotogramas PNG en el directorio de salida de pruebas y mide el tiempo de render con audio sintético. La animación ilustrativa `img/raster-orbital.gif` se ensambla con `docs/scripts/animacion_raster.py`; no representa una captura de reproducción real.
+El rediseño también comprueba movimiento con medios a cero, fotogramas idénticos con `dt=0`, reposo tras silencio y valores no finitos. Verifica ataques de variaciones pequeñas en graves comprimidos a 30/60/120 fps, expansión visible y ausencia de golpes periódicos ante un nivel constante. `dotnet run --project tests/RasterChecks -- --animation` guarda 90 fotogramas PNG en el directorio de salida de pruebas y mide el tiempo de render con audio sintético. La animación ilustrativa `img/raster-orbital.gif` se ensambla con `docs/scripts/animacion_raster.py`; no representa una captura de reproducción real.
 
-Medición local de referencia: 6,44 ms por frame en promedio a 800×440, compilación Release y 90 frames de audio sintético, excluyendo la escritura de PNG. No incluye el audio ni la interfaz. Para probar con optimizaciones: `dotnet run -c Release --project src/MusicPlayer`.
+Medición local de referencia después del ajuste de graves: 7,38 ms por frame en promedio a 800×440, compilación Release y 90 frames de audio sintético, excluyendo la escritura de PNG. No incluye el audio ni la interfaz. Para probar con optimizaciones: `dotnet run -c Release --project src/MusicPlayer`.
+
+### Repetición con audio real
+
+`tests/AudioReplay` decodifica un archivo de audio o video mediante NAudio y Media Foundation, calcula ventanas mono de 2048 muestras con el `FftAnalyzer` real a 60 fps y compara el detector anterior con el nuevo. No reproduce audio por los parlantes. El archivo fuente no se incluye en el repositorio.
+
+```powershell
+dotnet run -c Release --project tests/AudioReplay -- "ruta/al/archivo.mp4"
+# Opcional: renderizar seis segundos desde el segundo 6 y guardar un CSV:
+dotnet run -c Release --project tests/AudioReplay -- "ruta/al/archivo.mp4" "tests/AudioReplay/bin/frames" 6
+```
+
+En la grabación proporcionada para la revisión (20,76 s, 48 kHz, estéreo), el detector anterior dio 22 ataques y el nuevo 81. En la ventana 5,5–10 s dio 1 frente a 19; la envolvente de expansión nueva recorrió 0,127–0,898. Son eventos detectados por el algoritmo, sin etiquetado manual de los bombos: no son una medida de precisión musical. La prueba reproduce la señal grabada a 60 fps, no el temporizador ni la latencia real de la interfaz. La comparación visual con la aplicación ejecutándose sigue siendo la validación final.
 
 ![Vista animada con audio sintetico](img/raster-orbital.gif)
 
