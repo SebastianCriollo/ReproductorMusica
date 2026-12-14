@@ -32,3 +32,22 @@ foreach (var (rx, ry) in new[] { (0, 0), (0, 8), (9, 0), (1, 20), (20, 1), (8, 1
             if (White(x, y)) Check(White(80 - x, y) && White(x, 80 - y), "Simetria de la elipse");
 }
 Console.WriteLine("OK: punto medio, extremos, radios degenerados y simetrias.");
+
+// Poligono cerrado: el relleno no debe escapar al exterior.
+canvas.Clear(Color.Black);
+new Polygon(new[] { new System.Numerics.Vector2(10, 10), new(70, 10), new(70, 70), new(10, 70) }, Color.White).Draw(canvas);
+new FloodFill(Color.Red).Fill(canvas, 40, 40);
+Check(canvas.GetPixel(11, 11).ToArgb() == Color.Red.ToArgb(), "Interior relleno");
+Check(canvas.GetPixel(9, 40).ToArgb() == Color.Black.ToArgb() && White(10, 40), "Contorno cerrado");
+new FloodFill(Color.Red).Fill(canvas, 40, 40);
+new FloodFill(Color.Red).Fill(canvas, -1, 40);
+canvas.Clear(Color.Black);
+canvas.Viewport = new Rectangle(10, 10, 20, 20);
+new FloodFill(Color.Blue).Fill(canvas, 15, 15);
+Check(canvas.Pixels.Count(p => p == Color.Blue.ToArgb()) == 400, "Relleno limitado al viewport");
+canvas.Viewport = new Rectangle(0, 0, 81, 81);
+var large = new PixelCanvas(800, 600);
+large.Clear(Color.Black);
+new FloodFill(Color.Red).Fill(large, 0, 0);
+Check(large.Pixels.All(p => p == Color.Red.ToArgb()), "Relleno grande sin recursion");
+Console.WriteLine("OK: poligonos, region cerrada, viewport y relleno de 480000 pixeles.");
