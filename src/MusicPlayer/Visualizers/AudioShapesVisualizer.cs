@@ -9,6 +9,10 @@ public sealed class AudioShapesVisualizer : IVisualizer
 {
     public string Name => "Figuras sincronizadas";
     private float _phase, _bass, _mid, _treble;
+    private float _bassAverage, _beatCooldown, _burst;
+    private readonly float[] _rings = Enumerable.Repeat(-1f, 5).ToArray();
+    private int _nextRing;
+    private int[] _glow = Array.Empty<int>();
     private readonly PolygonTransform _transform = new();
     private readonly Polygon _hexagon = Polygon.Regular(Vector2.Zero, 1, 6, 0, Color.White);
     private readonly Line _line = new();
@@ -26,12 +30,48 @@ public sealed class AudioShapesVisualizer : IVisualizer
         _treble += (Level(audio.Treble) - _treble) * attack;
         float energy = Math.Max(Level(audio.Rms) * 2, Math.Max(_bass, Math.Max(_mid, _treble)));
         float motion = Math.Clamp(energy * 6, 0, 1);
+        _beatCooldown = Math.Max(0, _beatCooldown - seconds);
+        _burst *= MathF.Exp(-seconds * 5);
+        float rawBass = Level(audio.Bass);
+        // Onsets relativos al nivel reciente: un grave sostenido no dispara cada frame.
+        if (seconds > 0 && rawBass > 0.09f && rawBass > _bassAverage * 1.18f + 0.035f && _beatCooldown == 0)
+        {
+            _burst = Math.Clamp((rawBass - _bassAverage) * 3, 0.3f, 1);
+            _rings[_nextRing] = 0;
+            _nextRing = (_nextRing + 1) % _rings.Length;
+            _beatCooldown = 0.22f;
+        }
+        _bassAverage += (rawBass - _bassAverage) * (1 - MathF.Exp(-seconds * 3));
         // Impulso base durante musica: el giro sigue visible con medios bajos.
         _phase = (_phase + seconds * motion * (0.45f + _mid * 1.8f)) % (MathF.PI * 20);
         float unit = Math.Min(canvas.Width, canvas.Height);
         var center = new Vector2(canvas.Width * 0.5f, canvas.Height * 0.5f);
         Color primary = settings.Primary, secondary = settings.Secondary;
         Color highlight = Mix(Mix(primary, secondary, 0.45f), Color.White, 0.65f);
+
+        // Frentes expansivos y chispas radiales: nacen del golpe, no de un reloj fijo.
+        for (int ring = 0; ring < _rings.Length; ring++)
+        {
+            if (_rings[ring] < 0) continue;
+            _rings[ring] += seconds;
+            float age = _rings[ring] / 1.2f;
+            if (age >= 1) { _rings[ring] = -1; continue; }
+            float radius = unit * (0.13f + age * 0.48f);
+            Color tint = Mix(settings.Background, ring % 2 == 0 ? primary : secondary,
+                (1 - age) * 0.65f);
+            _ellipse.Center = new Point((int)center.X, (int)center.Y);
+            _ellipse.RadiusX = Math.Max(1, (int)(radius * 1.35f));
+            _ellipse.RadiusY = Math.Max(1, (int)(radius * 0.8f));
+            _ellipse.Color = tint;
+            _ellipse.Draw(canvas);
+            for (int spark = 0; spark < 18; spark++)
+            {
+                float a = spark * MathF.Tau / 18 + ring * 0.37f;
+                Vector2 direction = new(MathF.Cos(a) * 1.35f, MathF.Sin(a) * 0.8f);
+                Vector2 tip = center + direction * radius;
+                Segment(canvas, tip - direction * unit * (0.012f + age * 0.03f), tip, tint);
+            }
+        }
 
         // Constelacion tenue que ocupa el ancho sin dibujar otra onda o espectro.
         for (int i = 0; i < 58; i++)
@@ -72,7 +112,7 @@ public sealed class AudioShapesVisualizer : IVisualizer
         // Coronas en sentidos opuestos con ecos geometricos.
         for (int layer = 5; layer >= 0; layer--)
         {
-            float radius = unit * (0.20f + layer * 0.018f + _bass * 0.065f);
+            float radius = unit * (0.20f + layer * 0.018f + _bass * 0.065f + _burst * 0.028f);
             float direction = layer % 2 == 0 ? 1 : -1;
             _hexagon.Color = Mix(settings.Background, layer % 2 == 0 ? primary : secondary,
                 layer < 2 ? 0.92f : 0.12f + (5 - layer) * 0.045f);
@@ -100,6 +140,43 @@ public sealed class AudioShapesVisualizer : IVisualizer
         _ellipse.RadiusY = Math.Max(1, (int)(unit * (0.06f + _treble * 0.025f)));
         _ellipse.Color = Mix(settings.Background, secondary, 0.7f);
         _ellipse.Draw(canvas);
+        Bloom(canvas, settings.Background);
+    }
+
+    // Halo raster propio. Conserva el trazo nitido y no usa filtros ni motores graficos.
+    private void Bloom(PixelCanvas canvas, Color background)
+    {
+        if (_glow.Length != canvas.Pixels.Length) _glow = new int[canvas.Pixels.Length];
+        Array.Copy(canvas.Pixels, _glow, _glow.Length);
+        Rectangle bounds = Rectangle.Intersect(canvas.Viewport, new Rectangle(0, 0, canvas.Width, canvas.Height));
+        for (int y = bounds.Top; y < bounds.Bottom; y++)
+            for (int x = bounds.Left; x < bounds.Right; x++)
+            {
+                int pixel = canvas.Pixels[y * canvas.Width + x];
+                int r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
+                if (Math.Max(r - background.R, Math.Max(g - background.G, b - background.B)) < 90) continue;
+                for (int offset = -2; offset <= 2; offset++)
+                {
+                    Spread(x + offset, y, Math.Abs(offset));
+                    Spread(x, y + offset, Math.Abs(offset));
+                }
+
+                void Spread(int px, int py, int distance)
+                {
+                    if (distance == 0 || !bounds.Contains(px, py)) return;
+                    float strength = distance == 1 ? 0.30f : 0.10f;
+                    int index = py * canvas.Width + px, old = _glow[index];
+                    int nr = Math.Max((old >> 16) & 255, (int)(background.R + (r - background.R) * strength));
+                    int ng = Math.Max((old >> 8) & 255, (int)(background.G + (g - background.G) * strength));
+                    int nb = Math.Max(old & 255, (int)(background.B + (b - background.B) * strength));
+                    _glow[index] = unchecked((int)0xff000000) | (nr << 16) | (ng << 8) | nb;
+                }
+            }
+        // Las escrituras finales siguen respetando SetPixel y el viewport del proyecto.
+        for (int y = bounds.Top; y < bounds.Bottom; y++)
+            for (int x = bounds.Left; x < bounds.Right; x++)
+                if (_glow[y * canvas.Width + x] != canvas.Pixels[y * canvas.Width + x])
+                    canvas.SetPixel(x, y, Color.FromArgb(_glow[y * canvas.Width + x]));
     }
 
     private void Segment(PixelCanvas canvas, Vector2 a, Vector2 b, Color color)
