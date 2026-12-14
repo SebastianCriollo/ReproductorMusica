@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/MusicPlayer/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <Compile Include="../../src/MusicPlayer/Raster/*.cs" Link="Raster/%(Filename)%(Extension)" />
+    <Compile Include="../../src/MusicPlayer/Visualizers/*.cs" Link="Visualizers/%(Filename)%(Extension)" />
+    <Compile Include="../../src/MusicPlayer/Geometry3D/Matrix3.cs" Link="Matrix3.cs" />
+  </ItemGroup>
+</Project>

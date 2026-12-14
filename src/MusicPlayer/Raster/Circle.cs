@@ -19,7 +19,20 @@ public sealed class Circle : Shape
 
     public override void Draw(PixelCanvas canvas)
     {
-        // TODO Persona 2: punto medio. Calcular un octante y reflejar los 8 puntos simetricos.
-        throw new NotImplementedException();
+        if (Radius < 0) return;
+        int x = 0, y = Radius;
+        long decision = 1L - Radius;
+        while (x <= y)
+        {
+            Plot(x, y); Plot(y, x);
+            Plot(-x, y); Plot(-y, x);
+            Plot(x, -y); Plot(y, -x);
+            Plot(-x, -y); Plot(-y, -x);
+            x++;
+            if (decision < 0) decision += 2L * x + 1;
+            else { y--; decision += 2L * (x - y) + 1; }
+        }
+
+        void Plot(int dx, int dy) => canvas.SetPixel(Center.X + dx, Center.Y + dy, Color);
     }
 }
