@@ -8,10 +8,9 @@ namespace MusicPlayer.UI;
 /// </summary>
 public sealed class SearchBox : Control
 {
-    private static readonly Color Fill = Color.FromArgb(44, 12, 12), Border = Color.FromArgb(95, 32, 32);
     private readonly TextBox _box = new()
     {
-        BorderStyle = BorderStyle.None, BackColor = Fill, ForeColor = Color.White,
+        BorderStyle = BorderStyle.None, BackColor = Theme.SearchFill, ForeColor = Color.White,
         Font = Theme.F(10), PlaceholderText = "Buscar titulo, artista o album",
     };
 
@@ -48,6 +47,9 @@ public sealed class SearchBox : Control
         };
     }
 
+    /// <summary>Toma los colores de la paleta actual (ver Theme.Apply).</summary>
+    public void ApplyTheme() { _box.BackColor = Theme.SearchFill; Invalidate(); }
+
     private Rectangle IconRect => new(Width - Height, 0, Height, Height);
 
     protected override void OnLayout(LayoutEventArgs e)
@@ -63,8 +65,8 @@ public sealed class SearchBox : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var path = Theme.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), Height / 2))
         {
-            using (var b = new SolidBrush(Fill)) g.FillPath(b, path);
-            using (var p = new Pen(_box.Focused ? Theme.Accent : Border)) g.DrawPath(p, path);
+            using (var b = new SolidBrush(Theme.SearchFill)) g.FillPath(b, path);
+            using (var p = new Pen(_box.Focused ? Theme.Accent : Theme.SearchBorder)) g.DrawPath(p, path);
         }
 
         var ic = IconRect;
