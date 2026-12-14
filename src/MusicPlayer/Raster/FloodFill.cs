@@ -15,8 +15,26 @@ public sealed class FloodFill
     /// <summary>Version ITERATIVA con Stack o Queue: la recursiva desborda la pila en regiones grandes.</summary>
     public void Fill(PixelCanvas canvas, int x, int y)
     {
-        // TODO Persona 2: guardar el color objetivo, apilar (x, y) y mientras la pila no este vacia
-        // sacar un punto, pintarlo si tiene el color objetivo y apilar sus 4 vecinos.
-        throw new NotImplementedException();
+        Rectangle bounds = Rectangle.Intersect(canvas.Viewport,
+            new Rectangle(0, 0, canvas.Width, canvas.Height));
+        if (!bounds.Contains(x, y)) return;
+        int target = canvas.GetPixel(x, y).ToArgb();
+        if (target == FillColor.ToArgb()) return;
+        var pending = new Stack<Point>();
+        Enqueue(x, y);
+        while (pending.Count > 0)
+        {
+            Point p = pending.Pop();
+            Enqueue(p.X - 1, p.Y); Enqueue(p.X + 1, p.Y);
+            Enqueue(p.X, p.Y - 1); Enqueue(p.X, p.Y + 1);
+        }
+
+        void Enqueue(int px, int py)
+        {
+            if (!bounds.Contains(px, py) || canvas.GetPixel(px, py).ToArgb() != target) return;
+            // Marcar al apilar evita visitar varias veces el mismo pixel.
+            canvas.SetPixel(px, py, FillColor);
+            pending.Push(new Point(px, py));
+        }
     }
 }

@@ -33,7 +33,13 @@ public sealed class Polygon : Shape
 
     public override void Draw(PixelCanvas canvas)
     {
-        // TODO Persona 2: dibujar una Line desde Vertices[i] hasta Vertices[(i + 1) % Count].
-        throw new NotImplementedException();
+        var edge = new Line { Color = Color };
+        for (int i = 0; i < Vertices.Count; i++)
+        {
+            Vector2 a = Vertices[i], b = Vertices[(i + 1) % Vertices.Count];
+            edge.Start = new Point((int)MathF.Round(a.X), (int)MathF.Round(a.Y));
+            edge.End = new Point((int)MathF.Round(b.X), (int)MathF.Round(b.Y));
+            edge.Draw(canvas);
+        }
     }
 }
