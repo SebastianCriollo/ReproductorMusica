@@ -51,3 +51,13 @@ large.Clear(Color.Black);
 new FloodFill(Color.Red).Fill(large, 0, 0);
 Check(large.Pixels.All(p => p == Color.Red.ToArgb()), "Relleno grande sin recursion");
 Console.WriteLine("OK: poligonos, region cerrada, viewport y relleno de 480000 pixeles.");
+
+var settings = new VisualSettings { Primary = Color.Lime, Secondary = Color.Magenta, Background = Color.Black };
+var spectrum = new MusicPlayer.Visualizers.SpectrumBarsVisualizer();
+spectrum.Render(canvas, new AudioFeatures { Bands = new[] { 0f, 0.5f, 1f } }, settings, 0);
+Check(canvas.GetPixel(0, 80).ToArgb() == Color.Black.ToArgb(), "Banda silenciosa");
+Check(canvas.GetPixel(54, 8).ToArgb() == Color.Magenta.ToArgb(), "Banda maxima y paleta secundaria");
+spectrum.Render(canvas, new AudioFeatures { Bands = Array.Empty<float>() }, settings, 0);
+Check(canvas.Pixels.All(p => p == Color.Black.ToArgb()), "Espectro vacio limpia el frame");
+spectrum.Render(new PixelCanvas(1, 1), new AudioFeatures { Bands = new[] { float.NaN, 2f, -1f } }, settings, 0);
+Console.WriteLine("OK: espectro, silencio, bandas variables, colores y canvas pequeno.");

@@ -8,7 +8,7 @@ public static class VisualizerRegistry
     public static List<IVisualizer> CreateAll() => new()
     {
         new WaveformVisualizer(),
-        // new SpectrumBarsVisualizer(),   // Persona 2
+        new SpectrumBarsVisualizer(),
         // new BezierVisualizer(),         // Persona 3
         // new WireframeVisualizer(),      // Persona 3
     };
