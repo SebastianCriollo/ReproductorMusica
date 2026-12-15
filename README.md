@@ -97,7 +97,7 @@ Archivos: `src/MusicPlayer/Curves/`, `Clipping/`, `Geometry3D/`
 - [ ] `BSplineCurve.Evaluate()` - B-Spline uniforme con **Cox-de Boor**
 - [ ] `ClipWindow.ClipLine()` - **Cohen-Sutherland** (con `OutCode`)
 - [ ] `ClipWindow.ClipPolygon()` - **Sutherland-Hodgman**
-- [ ] `Matrix3` - traslacion, escala, rotacion y multiplicacion **hechas a mano** (2D homogeneas). La Persona 2 las necesita: conviene hacerlas primero
+- [x] `Matrix3` - traslacion, escala, rotacion y multiplicacion **hechas a mano** (2D homogeneas). La Persona 2 las necesita: conviene hacerlas primero
 - [ ] `Matrix4` - traslacion, escala, rotacion X/Y/Z y multiplicacion (3D homogeneas)
 - [ ] `Camera.Project()` - **proyeccion en perspectiva**
 - [ ] `WireframeModel.Draw()` - transformar, proyectar y unir aristas con `Line`
