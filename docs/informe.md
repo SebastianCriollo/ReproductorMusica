@@ -14,8 +14,10 @@ Brayan Sebastian Criollo Vega
 Mario Santiago Anrrango Benavides
 Edgar Damián Toscano Coro
 
-UNIDAD <n>
-NRC <nrc>
+UNIDAD 2
+NRC 36867
+
+DOCENTE: Ing. Darío Javier Morales Caiza
 
 Sangolquí, diciembre del 2026
 ```
@@ -201,4 +203,4 @@ Heath, M. (s. f.). *NAudio* [Software]. GitHub. https://github.com/naudio/NAudio
 
 | Elaborado por | Revisado por |
 |---|---|
-| Brayan Sebastian Criollo Vega, Mario Santiago Anrrango Benavides, Edgar Damián Toscano Coro | <docente> |
+| Brayan Sebastian Criollo Vega, Mario Santiago Anrrango Benavides, Edgar Damián Toscano Coro | Ing. Darío Javier Morales Caiza |
