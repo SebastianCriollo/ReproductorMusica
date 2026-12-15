@@ -6,4 +6,5 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 var runner = new CheckRunner();
 Matrix3Checks.Run(runner);
 CurveChecks.Run(runner);
+ClippingChecks.Run(runner);
 return runner.Finish();
