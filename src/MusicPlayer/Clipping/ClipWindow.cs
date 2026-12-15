@@ -49,12 +49,44 @@ public sealed class ClipWindow
         return false;
     }
 
-    /// <summary>Recorta un poligono contra los 4 bordes (Sutherland-Hodgman).</summary>
+    /// <summary>
+    /// Recorta un poligono contra los 4 bordes (Sutherland-Hodgman). Conserva el orden de los vertices.
+    /// Devuelve una lista vacia si no queda area visible.
+    /// </summary>
     public List<Vector2> ClipPolygon(IReadOnlyList<Vector2> polygon)
     {
-        // TODO Persona 3: recortar contra cada borde (izq, der, abajo, arriba) por turnos,
-        // aplicando los 4 casos dentro/fuera a cada arista.
-        throw new NotImplementedException();
+        var result = new List<Vector2>(polygon);
+        if (!result.TrueForAll(IsFinite)) return new List<Vector2>();
+
+        // La salida de un borde es la entrada del siguiente
+        foreach (int edge in new[] { Left, Right, Bottom, Top })
+            result = ClipAgainstEdge(result, edge);
+        return result.Count < 3 ? new List<Vector2>() : result;
+    }
+
+    /// <summary>Aplica los 4 casos dentro/fuera a cada arista (previous -> current).</summary>
+    private List<Vector2> ClipAgainstEdge(List<Vector2> input, int edge)
+    {
+        var output = new List<Vector2>();
+        for (int i = 0; i < input.Count; i++)
+        {
+            Vector2 previous = input[(i + input.Count - 1) % input.Count], current = input[i];
+            bool previousInside = (OutCode(previous) & edge) == 0;
+            bool currentInside = (OutCode(current) & edge) == 0;
+
+            // Entra o sale: se agrega el cruce. Si ademas termina dentro: se agrega el vertice.
+            if (previousInside != currentInside) AddVertex(output, Intersect(previous, current, edge));
+            if (currentInside) AddVertex(output, current);
+        }
+        // El cierre tambien puede repetir el primer vertice
+        if (output.Count > 1 && output[0] == output[^1]) output.RemoveAt(output.Count - 1);
+        return output;
+    }
+
+    /// <summary>Evita vertices repetidos cuando el cruce coincide con un vertice que esta sobre el borde.</summary>
+    private static void AddVertex(List<Vector2> output, Vector2 vertex)
+    {
+        if (output.Count == 0 || output[^1] != vertex) output.Add(vertex);
     }
 
     private int OutCode(Vector2 p)
