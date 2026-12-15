@@ -5,4 +5,5 @@ using Curves3DChecks;
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 var runner = new CheckRunner();
 Matrix3Checks.Run(runner);
+CurveChecks.Run(runner);
 return runner.Finish();
