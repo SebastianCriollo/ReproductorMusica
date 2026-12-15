@@ -7,4 +7,5 @@ var runner = new CheckRunner();
 Matrix3Checks.Run(runner);
 CurveChecks.Run(runner);
 ClippingChecks.Run(runner);
+Geometry3DChecks.Run(runner);
 return runner.Finish();
