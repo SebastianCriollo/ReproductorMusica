@@ -98,9 +98,9 @@ Archivos: `src/MusicPlayer/Curves/`, `Clipping/`, `Geometry3D/`
 - [x] `ClipWindow.ClipLine()` - **Cohen-Sutherland** (con `OutCode`)
 - [x] `ClipWindow.ClipPolygon()` - **Sutherland-Hodgman**
 - [x] `Matrix3` - traslacion, escala, rotacion y multiplicacion **hechas a mano** (2D homogeneas). La Persona 2 las necesita: conviene hacerlas primero
-- [ ] `Matrix4` - traslacion, escala, rotacion X/Y/Z y multiplicacion (3D homogeneas)
-- [ ] `Camera.Project()` - **proyeccion en perspectiva**
-- [ ] `WireframeModel.Draw()` - transformar, proyectar y unir aristas con `Line`
+- [x] `Matrix4` - traslacion, escala, rotacion X/Y/Z y multiplicacion (3D homogeneas)
+- [x] `Camera.Project()` - **proyeccion en perspectiva**
+- [x] `WireframeModel.Draw()` - transformar, proyectar y unir aristas con `Line`
 - [ ] Efecto **curvas animadas** (`BezierVisualizer`): puntos de control que se mueven con el audio
 - [ ] Efecto **wireframe 3D** (`WireframeVisualizer`): el cubo gira y pulsa con `Bass`, recortado con `ClipWindow`
 - [ ] Informe: `docs/persona3-curvas-3d.md`
