@@ -48,7 +48,9 @@ La expansión combina contraste respecto a la energía reciente y una envolvente
 
 Hay como máximo cinco frentes activos, que expiran en 1,2 s. El suavizado y la integración dependen de `dt`, no del número de frames. En silencio el movimiento se amortigua hasta reposo. Las órbitas se discretizan por segmentos `Line`; se conservan círculo y elipse por punto medio y Flood Fill en el núcleo.
 
-**Dependencia de Persona 3:** en la versión inicial, los métodos de `Matrix3` lanzan `NotImplementedException`. Se comprueba su disponibilidad una vez por ejecución. Mientras están pendientes se aplica la fórmula equivalente `x'=sx*x*cos(a)-sy*y*sin(a)+tx`, `y'=sx*x*sin(a)+sy*y*cos(a)+ty`. Al completar y recompilar `Matrix3`, se utiliza automáticamente la composición de matrices. La ruta real de matrices requiere volver a ejecutar las pruebas después de integrar el trabajo de Damian; no se declara verificada mientras esa dependencia esté incompleta.
+**Dependencia de Persona 3:** en la versión inicial, los métodos de `Matrix3` lanzaban `NotImplementedException`. Mientras tanto, `PolygonTransform` comprobaba su disponibilidad una vez por ejecución y aplicaba la fórmula equivalente `x'=sx*x*cos(a)-sy*y*sin(a)+tx`, `y'=sx*x*sin(a)+sy*y*cos(a)+ty`.
+
+**Integración final:** con `Matrix3` implementada por Damian (PR #31), se volvieron a ejecutar `RasterChecks` y `Curves3DChecks` y la ruta matricial dio los mismos resultados (por ejemplo, el vértice `(1,0)` con escala `(2,3)`, giro de 90° y traslación `(10,20)` termina en `(10,22)`). Por eso se retiraron la comprobación y la fórmula temporal: ahora `PolygonTransform` siempre construye `Matrix3.Translation * Matrix3.Rotation * Matrix3.Scale` y transforma cada vértice con ese producto.
 
 ## Validación reproducible
 
@@ -89,4 +91,12 @@ dotnet run --project tests/RasterChecks -- --images
 
 ![Figuras con graves, medios y agudos sintéticos](img/raster-figuras.png)
 
-Estas imágenes comprueban el render; no son capturas de reproducción de un MP3. Para la sustentación queda verificar en la aplicación: reproducir MP3/WAV, alternar efectos, cambiar paletas, pausar y redimensionar. En silencio las barras desaparecen y las figuras conservan su geometría base sin giro.
+Estas imágenes comprueban el render; no son capturas de reproducción de un MP3. En silencio las barras desaparecen y las figuras conservan su geometría base sin giro.
+
+### Prueba en la aplicación con música
+
+En la integración final se reprodujo un MP3 en la aplicación y se alternó entre los cinco efectos. Las barras siguen el espectro de la canción y las figuras laten con los graves:
+
+![Barras de espectro con música real](img/app-barras.jpg)
+
+![Figuras sincronizadas con música real](img/app-figuras.jpg)

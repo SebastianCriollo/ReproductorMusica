@@ -14,4 +14,6 @@ Las ramas usan el prefijo del entorno de trabajo `codex/` y corresponden al alca
 
 Tras fusionar el PR 1, cambiar la base del PR 2 a `main`; repetir en orden. No borrar ramas anteriores hasta actualizar la base del siguiente PR. Evitar squash o rebase de los PR predecesores mientras existan ramas dependientes, porque pueden reaparecer cambios ya revisados. Usar merge commits para conservar la cadena. Los PR posteriores parten como borrador para señalar sus dependencias.
 
+**Estado final:** los cinco PR se fusionaron en `main` (#22 a #26). La integración con `Matrix3` quedó validada tras el PR #31 de la Persona 3, y la fórmula temporal se retiró en la integración final.
+
 Las cinco entregas representan trabajo distinto; cinco commits locales no equivalen por sí solos a cinco PR publicados. Cada PR necesita revisión de un compañero. El informe identifica las limitaciones que quedan para la integración grupal.

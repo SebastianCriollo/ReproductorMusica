@@ -242,7 +242,7 @@ Matrix3 m = Matrix3.Translation(x, y) * Matrix3.Rotation(angulo) * Matrix3.Scale
 Matrix3 g = Matrix3.Translation(c.X, c.Y) * Matrix3.Rotation(angulo) * Matrix3.Translation(-c.X, -c.Y);
 ```
 
-**Integración con la Persona 2.** `PolygonTransform` compone $T\,R\,S$ con esta misma convención. Detecta que `Matrix3` está disponible y usa la ruta matricial sin cambios en su código. La fórmula alternativa que conserva ya no se ejecuta; retirarla queda a criterio de su autor.
+**Integración con la Persona 2.** `PolygonTransform` compone $T\,R\,S$ con esta misma convención. Al principio detectaba si `Matrix3` estaba disponible y, si no, usaba una fórmula equivalente. En la integración final se retiró esa alternativa, así que ahora siempre usa la ruta matricial.
 
 ### 4.6 `Matrix4`
 
@@ -323,7 +323,7 @@ dotnet run --project tests/RasterChecks
 | `WireframeModel` | Las 12 aristas, plano cercano, viewport, lienzos mínimos y escalas extremas |
 | Visualizadores | Reacción a graves y RMS, reposo, `dt` = 0, colores, tamaños de 1×1 a 1920×1080 y valores no finitos |
 
-`RasterChecks` también pasa e informa `Matrix3 disponible: True`.
+`RasterChecks` también pasa e informa `OK: transformaciones con Matrix3.`
 
 **Rendimiento.** En compilación Release y a 1920×1080, el dibujo tardó 0.81 ms por fotograma en las curvas y 0.58 ms en el cubo. Es una medición local de referencia que no incluye el audio ni la interfaz.
 

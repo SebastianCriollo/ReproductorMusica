@@ -77,7 +77,7 @@ var source = new Polygon(new[] { new System.Numerics.Vector2(1, 0) }, Color.Whit
 var transformed = transform.Apply(source, new(10, 20), new(2, 3), MathF.PI / 2);
 Check(System.Numerics.Vector2.Distance(transformed.Vertices[0], new(10, 22)) < 0.0001f, "Orden escala-rotacion-traslacion");
 Check(source.Vertices[0] == new System.Numerics.Vector2(1, 0), "Vertices originales inmutados");
-Console.WriteLine($"OK: transformaciones. Matrix3 disponible: {PolygonTransform.Matrix3Available}");
+Console.WriteLine("OK: transformaciones con Matrix3.");
 // Un grave sostenido con medios a cero debe seguir produciendo movimiento visible.
 var orbital = new MusicPlayer.Visualizers.AudioShapesVisualizer();
 var scene = new PixelCanvas(640, 360);
