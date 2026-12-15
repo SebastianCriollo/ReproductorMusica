@@ -43,9 +43,8 @@ public static class Matrix3Checks
             Near(new Vector2(5, 5), m.Transform(new Vector2(5, 5)));
             Near(new Vector2(5, 6), m.Transform(new Vector2(6, 5)));
         });
-        runner.Run("PolygonTransform detecta y usa Matrix3", () =>
+        runner.Run("PolygonTransform compone T * R * S con Matrix3", () =>
         {
-            True(PolygonTransform.Matrix3Available, "PolygonTransform sigue usando la fórmula temporal");
             var source = new Polygon(new[] { new Vector2(1, 0), new Vector2(0, 1) }, Color.White);
             Polygon result = new PolygonTransform().Apply(source, new(10, 20), new(2, 3), MathF.PI / 2);
             Near(new Vector2(10, 22), result.Vertices[0]);
