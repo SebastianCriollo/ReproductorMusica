@@ -101,9 +101,11 @@ Archivos: `src/MusicPlayer/Curves/`, `Clipping/`, `Geometry3D/`
 - [x] `Matrix4` - traslacion, escala, rotacion X/Y/Z y multiplicacion (3D homogeneas)
 - [x] `Camera.Project()` - **proyeccion en perspectiva**
 - [x] `WireframeModel.Draw()` - transformar, proyectar y unir aristas con `Line`
-- [ ] Efecto **curvas animadas** (`BezierVisualizer`): puntos de control que se mueven con el audio
-- [ ] Efecto **wireframe 3D** (`WireframeVisualizer`): el cubo gira y pulsa con `Bass`, recortado con `ClipWindow`
-- [ ] Informe: `docs/persona3-curvas-3d.md`
+- [x] Efecto **curvas animadas** (`BezierVisualizer`): puntos de control que se mueven con el audio
+- [x] Efecto **wireframe 3D** (`WireframeVisualizer`): el cubo gira y pulsa con `Bass`, recortado con `ClipWindow`
+- [x] Informe: `docs/persona3-curvas-3d.md`
+
+Comprobaciones: `dotnet run --project tests/Curves3DChecks`.
 
 Ya implementado para usar: `Curve.Draw()` (une los puntos de `Evaluate()` con Bresenham), `Matrix3/4.Identity()`, `WireframeModel.Cube()`.
 
