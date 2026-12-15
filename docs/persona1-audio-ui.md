@@ -209,11 +209,62 @@ Basada en el diseño de Figma "DreamMusic" (`docs/figma/diseno-referencia.png`),
 
 ## 7. Capturas
 
-> Pendiente: agregar capturas de la aplicación reproduciendo música (vista normal, pantalla completa, panel de colores) en `docs/img/`.
+Todas las capturas son de la aplicación real reproduciendo archivos MP3 locales, que no se incluyen en el repositorio.
+
+### 7.1 Vista principal
+
+Paleta Dream (la del diseño de Figma) con el efecto «Forma de onda». Se ven las tres columnas, la carátula y las etiquetas ID3 sobre el visualizador, los medidores de graves, medios, agudos y RMS, y la cola «A continuación».
+
+![Vista principal con la paleta Dream](img/ui-dream.jpg)
+
+### 7.2 Paletas: la interfaz sigue al color principal
+
+`Theme.Apply` toma el matiz del color principal y regenera fondo, lista, barras y medidores. Con Mono, que no tiene matiz, todo queda en grises.
+
+| Neon | Synth | Mono |
+|---|---|---|
+| ![Paleta Neon](img/ui-neon.jpg) | ![Paleta Synth](img/ui-synth.jpg) | ![Paleta Mono](img/ui-mono.jpg) |
+
+### 7.3 Divisor arrastrable
+
+Con la paleta Océano y el divisor llevado hacia arriba, la lista de canciones gana espacio y el visualizador se reduce a una franja. El efecto se sigue dibujando al nuevo tamaño.
+
+![Divisor arrastrado con la paleta Océano](img/ui-divisor.jpg)
+
+### 7.4 Los cinco efectos con la misma canción
+
+Capturas tomadas seguidas, entre los segundos 55 y 67 de la canción. Los medidores de la derecha muestran los valores de `AudioFeatures` que recibe cada efecto en ese instante.
+
+| Forma de onda (Persona 1) | Barras de espectro (Persona 2) |
+|---|---|
+| ![Forma de onda](img/app-onda.jpg) | ![Barras de espectro](img/app-barras.jpg) |
+| **Figuras sincronizadas (Persona 2)** | **Curvas animadas (Persona 3)** |
+| ![Figuras sincronizadas](img/app-figuras.jpg) | ![Curvas animadas](img/app-curvas.jpg) |
+
+**Cubo 3D (Persona 3)**
+
+![Cubo 3D](img/app-cubo.jpg)
 
 ---
 
-## 8. Cómo regenerar las figuras
+## 8. Integración final
+
+Una vez fusionados los Pull Requests #22 a #32, se probó todo junto sobre `main`:
+
+| Prueba | Resultado |
+|---|---|
+| `dotnet build MusicPlayer.slnx` | 0 errores, 0 advertencias |
+| `dotnet run --project tests/RasterChecks` | Todas las comprobaciones correctas |
+| `dotnet run --project tests/Curves3DChecks` | 109 correctas, 0 fallos |
+| Abrir 8 MP3 por línea de comandos | Se cargan con sus etiquetas y carátulas, y empieza la primera |
+| Cambiar entre los 5 efectos durante la reproducción | Todos responden a la música (capturas de 7.4) |
+| Cerrar la aplicación | Termina con código 0 |
+
+**Cambio de integración.** Mientras la Persona 3 no tenía lista `Matrix3`, `PolygonTransform` (Persona 2) comprobaba al iniciar si la clase funcionaba y, si no, usaba una fórmula equivalente. Con `Matrix3` ya implementada se quitaron esa comprobación y la fórmula temporal, así que las figuras se transforman siempre con el producto $T \cdot R \cdot S$ de matrices propias. Las dos baterías de pruebas siguen pasando sin cambios en sus resultados.
+
+---
+
+## 9. Cómo regenerar las figuras
 
 ```
 python docs/scripts/figuras_audio.py

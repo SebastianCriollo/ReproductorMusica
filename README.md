@@ -69,10 +69,10 @@ Y en `VisualSettings` los colores que eligio el usuario: `Primary`, `Secondary`,
 - [x] FFT con ventana de Hann, 32 bandas logaritmicas, RMS, graves/medios/agudos (`Audio/FftAnalyzer.cs`)
 - [x] Interfaz estilo DreamMusic (Figma): biblioteca, buscador, cola "A continuacion", caratulas ID3, paletas y colores personalizados, sensibilidad/suavizado, atajos, pantalla completa
 - [x] Informe: `docs/persona1-audio-ui.md`
-- [ ] Capturas del informe
-- [ ] Integracion final: revisar los PR de las Personas 2 y 3 y probar todo junto
+- [x] Capturas del informe (`docs/img/`: interfaz, paletas y los 5 efectos con musica real)
+- [x] Integracion final: PR de las Personas 2 y 3 fusionados, pruebas en verde y todo probado junto (`docs/persona1-audio-ui.md`, seccion 8)
 
-## Persona 2 - Raster y efectos 2D (Mario-Anrrango)
+## Persona 2 - Raster y efectos 2D (Mario-Anrrango) ✅
 
 Archivos: `src/MusicPlayer/Raster/` y `src/MusicPlayer/Visualizers/`
 
@@ -82,14 +82,14 @@ Archivos: `src/MusicPlayer/Raster/` y `src/MusicPlayer/Visualizers/`
 - [x] `FloodFill.Fill()` - relleno **iterativo** con `Stack` o `Queue` (la version recursiva desborda la pila)
 - [x] Efecto **barras de espectro** (`SpectrumBarsVisualizer`): una barra por banda de `Bands`
 - [x] Efecto de **figuras sincronizadas**: circulos, elipses y poligonos que crecen, giran o cambian de color con `Bass` / `Mid` / `Treble`
-- [ ] **Integracion final con Matrix3** de la Persona 3: `PolygonTransform` ya aplica traslacion, escala y rotacion segun el audio con alternativa temporal; falta validar la ruta matricial cuando se implemente `Matrix3`.
-- [x] Informe: `docs/persona2-raster.md` (imagenes de render sintetico; falta prueba manual con musica)
+- [x] **Integracion final con Matrix3** de la Persona 3: `PolygonTransform` aplica traslacion, escala y rotacion con `Matrix3`; la alternativa temporal se retiro.
+- [x] Informe: `docs/persona2-raster.md`
 
 Entregas y dependencias de los cinco PR: `docs/persona2-pull-requests.md`. Comprobaciones: `dotnet run --project tests/RasterChecks`.
 
 Ya implementado para usar: `Line` (DDA y Bresenham), `Polygon.Regular(centro, radio, lados, rotacion, color)`.
 
-## Persona 3 - Curvas, recorte y 3D (Damian12T)
+## Persona 3 - Curvas, recorte y 3D (Damian12T) ✅
 
 Archivos: `src/MusicPlayer/Curves/`, `Clipping/`, `Geometry3D/`
 
