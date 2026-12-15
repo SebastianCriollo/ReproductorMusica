@@ -7,8 +7,9 @@ namespace MusicPlayer.UI;
 
 /// <summary>
 /// PERSONA 1. Interfaz basada en el diseno DreamMusic (docs/figma/diseno-referencia.png):
-/// izquierda = biblioteca, efectos y ajustes; centro = buscador + visualizador + lista;
-/// derecha = analisis de audio, colores, cola "A continuacion" y "Now Playing".
+/// izquierda = biblioteca, efectos y ajustes; centro = buscador + visualizador + lista (con un divisor arrastrable);
+/// derecha = analisis de audio, colores y cola "A continuacion"; abajo, de lado a lado = barra de reproduccion.
+/// Los colores de toda la interfaz salen de la paleta elegida (Theme.Apply).
 /// Atajos: Espacio play/pausa, flechas izq/der +-5 s, arriba/abajo volumen, N/P siguiente/anterior, F11 pantalla completa.
 /// </summary>
 public sealed class MainForm : Form
@@ -42,7 +43,16 @@ public sealed class MainForm : Form
     private readonly List<Button> _swatches = new();
     private readonly Button[] _customColor = new Button[3];
     private readonly LevelMeter _bass = new("Graves", "♫"), _mid = new("Medios", "♪"), _treble = new("Agudos", "♬"), _rms = new("Volumen (RMS)", "◉");
-    private int _index = -1;
+    private int _index = -1, _effect;
+    private TableLayoutPanel _center = null!;
+    private Control _bar = null!;
+    private readonly ToolTip _tips = new();
+    private readonly Label _logo = new();
+    private static readonly Font NavFont = Theme.F(9.5f), NavBold = Theme.F(9.5f, FontStyle.Bold);
+
+    // filas fijas del panel central; el resto del alto se reparte entre visualizador y biblioteca
+    private const int SearchRow = 48, GripRow = 12, HeaderRow = 40, MinPane = 110;
+    private const float DefaultViewShare = 0.55f;
 
     public MainForm(string[]? files = null)
     {
@@ -55,13 +65,18 @@ public sealed class MainForm : Form
         BackColor = Theme.Side;
         Font = Theme.F(9);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2 };
+        root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 244));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 290));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));
         root.Controls.Add(BuildSidebar(), 0, 0);
         root.Controls.Add(BuildCenter(), 1, 0);
         root.Controls.Add(BuildRight(), 2, 0);
+        _bar = BuildPlayerBar();
+        root.Controls.Add(_bar, 0, 1);
+        root.SetColumnSpan(_bar, 3);
         Controls.Add(root);
 
         EnableDrop(this); EnableDrop(_list); EnableDrop(_view);
@@ -79,13 +94,14 @@ public sealed class MainForm : Form
     // =============== Izquierda ===============
     private Control BuildSidebar()
     {
-        var p = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Side, Padding = new Padding(22, 20, 10, 10) };
+        var p = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Side, Padding = new Padding(22, 20, 6, 10) };
         var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, BackColor = Theme.Side };
-        flow.Controls.Add(new Label { Text = "♫ DreamMusic", ForeColor = Theme.Accent, Font = Theme.F(15, FontStyle.Bold), AutoSize = true, Margin = new Padding(0, 0, 0, 16) });
+        _logo.Text = "♫ DreamMusic"; _logo.ForeColor = Theme.Accent; _logo.Font = Theme.F(15, FontStyle.Bold);
+        _logo.AutoSize = true; _logo.Margin = new Padding(0, 0, 0, 16);
+        flow.Controls.Add(_logo);
 
         flow.Controls.Add(Header("BIBLIOTECA"));
         flow.Controls.Add(NavItem("＋  Abrir archivos...", OpenFiles));
-        flow.Controls.Add(NavItem("■  Detener", () => { _player.Stop(); UpdatePlayIcon(); }));
         flow.Controls.Add(NavItem("✕  Limpiar lista", ClearList));
 
         flow.Controls.Add(Header("EFECTOS VISUALES"));
@@ -116,7 +132,7 @@ public sealed class MainForm : Form
 
     private static Label NavItem(string text, Action click)
     {
-        var l = new Label { Text = text, ForeColor = Color.White, Font = Theme.F(9.5f), AutoSize = true, Cursor = Cursors.Hand, Margin = new Padding(0, 5, 0, 5) };
+        var l = new Label { Text = text, ForeColor = Color.White, Font = NavFont, AutoSize = true, Cursor = Cursors.Hand, Margin = new Padding(0, 5, 0, 5) };
         l.Click += (_, _) => click();
         l.MouseEnter += (_, _) => { if (l.Tag as string != "sel") l.ForeColor = Theme.Accent; };
         l.MouseLeave += (_, _) => { if (l.Tag as string != "sel") l.ForeColor = Color.White; };
@@ -127,11 +143,14 @@ public sealed class MainForm : Form
     private Control BuildCenter()
     {
         var bg = new GradientPanel { Dock = DockStyle.Fill, Padding = new Padding(24, 12, 24, 12) };
-        var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, BackColor = Color.Transparent };
-        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 200));
+        // filas: buscador | visualizador | divisor | titulo "Biblioteca" | lista.
+        // Visualizador y lista se reparten el alto en porcentaje; el divisor cambia ese reparto.
+        var t = _center = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = Color.Transparent };
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, SearchRow));
+        t.RowStyles.Add(new RowStyle(SizeType.Percent, DefaultViewShare * 100));
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, GripRow));
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, HeaderRow));
+        t.RowStyles.Add(new RowStyle(SizeType.Percent, (1 - DefaultViewShare) * 100));
 
         _search.Anchor = AnchorStyles.Left; _search.Margin = new Padding(0);
         _search.QueryChanged += (_, _) => RebuildList();
@@ -149,19 +168,40 @@ public sealed class MainForm : Form
         _view.DoubleClick += (_, _) => ToggleFullscreen();
         t.Controls.Add(_view, 0, 1);
 
+        var grip = new SplitGrip { Dock = DockStyle.Fill, Margin = new Padding(0) };
+        grip.Dragged += DragSplit;
+        grip.Reset += (_, _) => SetViewShare(DefaultViewShare);
+        _tips.SetToolTip(grip, "Arrastra para cambiar el tamano (doble clic: restablecer)");
+        t.Controls.Add(grip, 0, 2);
+
         var libHeader = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Color.Transparent, WrapContents = false };
         libHeader.Controls.Add(new Label { Text = "Biblioteca", ForeColor = Color.White, Font = Theme.F(12, FontStyle.Bold), AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 10, 10, 0) });
         _libraryCount.ForeColor = Theme.TextDim; _libraryCount.Font = Theme.F(9); _libraryCount.AutoSize = true;
         _libraryCount.BackColor = Color.Transparent; _libraryCount.Margin = new Padding(0, 16, 0, 0);
         libHeader.Controls.Add(_libraryCount);
-        t.Controls.Add(libHeader, 0, 2);
+        t.Controls.Add(libHeader, 0, 3);
 
         _list.Dock = DockStyle.Fill;
         _list.TrackActivated += PlayIndex;
-        t.Controls.Add(_list, 0, 3);
+        t.Controls.Add(_list, 0, 4);
 
         bg.Controls.Add(t);
         return bg;
+    }
+
+    /// <summary>Mueve el divisor: 'y' es la posicion del mouse dentro del panel central.</summary>
+    private void DragSplit(int y)
+    {
+        int avail = _center.ClientSize.Height - SearchRow - GripRow - HeaderRow;
+        if (avail <= 2 * MinPane) return;
+        int view = Math.Clamp(y - SearchRow - GripRow / 2, MinPane, avail - MinPane);
+        SetViewShare(view / (float)avail);
+    }
+
+    private void SetViewShare(float share)
+    {
+        _center.RowStyles[1].Height = share * 100;
+        _center.RowStyles[4].Height = (1 - share) * 100;
     }
 
     // =============== Derecha ===============
@@ -207,36 +247,7 @@ public sealed class MainForm : Form
             _customColor[i] = b; colors.Controls.Add(b);
         }
 
-        // --- Now Playing ---
-        var card = new Panel { Dock = DockStyle.Bottom, Height = 340, BackColor = Theme.Card, Padding = new Padding(16, 12, 16, 12) };
-        var lbl = new Label { Text = "Now Playing", ForeColor = Color.White, Font = Theme.F(8, FontStyle.Bold), TextAlign = ContentAlignment.MiddleCenter, Dock = DockStyle.Top, Height = 24 };
-        _title.Text = "Sin cancion"; _title.ForeColor = Color.White; _title.Font = Theme.F(12, FontStyle.Bold); _title.AutoEllipsis = true;
-        _title.TextAlign = ContentAlignment.MiddleCenter; _title.Dock = DockStyle.Top; _title.Height = 32;
-        _cover.Dock = DockStyle.Top; _cover.Height = 96; _cover.SizeMode = PictureBoxSizeMode.Zoom; _cover.BackColor = Theme.Card; _cover.Image = _defaultCover;
-        _subtitle.Text = "Archivo local"; _subtitle.ForeColor = Theme.TextDim; _subtitle.Font = Theme.F(8); _subtitle.TextAlign = ContentAlignment.MiddleCenter; _subtitle.Dock = DockStyle.Top; _subtitle.Height = 22;
-
-        _seek.Dock = DockStyle.Top; _seek.BackColor = Theme.Card;
-        _seek.UserChanged += (_, _) => { if (_player.IsLoaded) _player.Position = TimeSpan.FromSeconds(_player.Duration.TotalSeconds * _seek.Value); };
-        var times = new Panel { Dock = DockStyle.Top, Height = 20, BackColor = Theme.Card };
-        _timeLeft.Text = "0:00"; _timeRight.Text = "0:00";
-        foreach (var l in new[] { _timeLeft, _timeRight }) { l.ForeColor = Color.White; l.Font = Theme.F(8); l.AutoSize = true; times.Controls.Add(l); }
-        _timeLeft.Dock = DockStyle.Left; _timeRight.Dock = DockStyle.Right;
-
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 60, BackColor = Theme.Card, Padding = new Padding(40, 8, 0, 0) };
-        buttons.Controls.Add(IconButton("⏮", 34, Prev));
-        _play = IconButton("▶", 44, TogglePlay); _play.BackColor = Color.White; _play.ForeColor = Theme.Card;
-        buttons.Controls.Add(_play);
-        buttons.Controls.Add(IconButton("⏭", 34, Next));
-
-        var vlabel = new Label { Text = "Volumen", ForeColor = Theme.TextDim, Font = Theme.F(8), Dock = DockStyle.Top, Height = 20 };
-        _volume.Dock = DockStyle.Top; _volume.BackColor = Theme.Card; _volume.Value = _player.Volume;
-        _volume.UserChanged += (_, _) => _player.Volume = (float)_volume.Value;
-
-        // con Dock.Top el ultimo agregado queda arriba
-        card.Controls.Add(_volume); card.Controls.Add(vlabel); card.Controls.Add(buttons);
-        card.Controls.Add(times); card.Controls.Add(_seek); card.Controls.Add(_subtitle); card.Controls.Add(_title); card.Controls.Add(_cover); card.Controls.Add(lbl);
-
-        // --- Cola "A continuacion": ocupa el espacio libre entre "Colores" y "Now Playing" ---
+        // --- Cola "A continuacion": ocupa todo el alto que queda debajo de "Colores" ---
         var queue = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Side, Padding = new Padding(0, 4, 0, 12) };
         _upNext.Dock = DockStyle.Fill;
         _upNext.EntryClicked += PlayIndex;
@@ -244,15 +255,90 @@ public sealed class MainForm : Form
         queue.Controls.Add(new Label { Text = "A continuacion", ForeColor = Color.White, Font = Theme.F(11, FontStyle.Bold), Dock = DockStyle.Top, Height = 30 });
 
         // el que se agrega primero se acomoda al final: la cola (Fill) toma lo que sobra
-        p.Controls.Add(queue); p.Controls.Add(card); p.Controls.Add(colors); p.Controls.Add(analysis);
+        p.Controls.Add(queue); p.Controls.Add(colors); p.Controls.Add(analysis);
         return p;
     }
 
-    private static Button IconButton(string glyph, int size, Action click)
+    // =============== Barra de reproduccion (abajo, de lado a lado) ===============
+    private Control BuildPlayerBar()
     {
-        var b = new Button { Text = glyph, Width = size, Height = size, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Theme.Card, Font = new Font("Segoe UI Symbol", size > 40 ? 14 : 12), Cursor = Cursors.Hand, Margin = new Padding(8, 0, 8, 0), TabStop = false };
+        var bar = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Dock = DockStyle.Fill, Margin = new Padding(0), Padding = new Padding(12, 10, 16, 10), BackColor = Theme.Bar };
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300));
+        bar.Paint += (_, e) => { using var pen = new Pen(Theme.ListLine); e.Graphics.DrawLine(pen, 0, 0, bar.Width, 0); };
+
+        // --- izquierda: cancion actual ---
+        var now = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = Color.Transparent };
+        _cover.SetBounds(0, 4, 64, 64);
+        _cover.SizeMode = PictureBoxSizeMode.Zoom; _cover.BackColor = Color.Transparent; _cover.Image = _defaultCover;
+        _title.Text = "Sin cancion"; _title.ForeColor = Color.White; _title.Font = Theme.F(10.5f, FontStyle.Bold);
+        _subtitle.Text = "Archivo local"; _subtitle.ForeColor = Theme.TextDim; _subtitle.Font = Theme.F(9);
+        _title.SetBounds(76, 12, 210, 26); _subtitle.SetBounds(76, 38, 210, 22);
+        foreach (var l in new[] { _title, _subtitle })
+        {
+            l.AutoEllipsis = true; l.BackColor = Color.Transparent; l.UseMnemonic = false;
+            l.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+        }
+        now.Controls.Add(_cover); now.Controls.Add(_title); now.Controls.Add(_subtitle);
+        bar.Controls.Add(now, 0, 0);
+
+        // --- centro: botones y progreso (el progreso no pasa de 720 px aunque la ventana sea ancha) ---
+        var mid = new TableLayoutPanel { ColumnCount = 1, RowCount = 2, Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = Color.Transparent };
+        mid.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        mid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var buttons = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Anchor = AnchorStyles.Top, Margin = new Padding(0), BackColor = Color.Transparent };
+        buttons.Controls.Add(IconButton("■", 30, () => { _player.Stop(); UpdatePlayIcon(); }, "Detener"));
+        buttons.Controls.Add(IconButton("⏮", 34, Prev, "Anterior (P)"));
+        _play = IconButton("▶", 40, TogglePlay, "Reproducir / pausa (Espacio)");
+        _play.BackColor = Color.White; _play.ForeColor = Theme.Side;
+        _play.FlatAppearance.MouseOverBackColor = Color.FromArgb(225, 225, 225);
+        _play.FlatAppearance.MouseDownBackColor = Color.FromArgb(200, 200, 200);
+        buttons.Controls.Add(_play);
+        buttons.Controls.Add(IconButton("⏭", 34, Next, "Siguiente (N)"));
+        buttons.Controls.Add(IconButton("⛶", 30, ToggleFullscreen, "Pantalla completa (F11)"));
+        mid.Controls.Add(buttons, 0, 0);
+
+        var progress = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = Color.Transparent };
+        progress.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
+        progress.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        progress.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 52));
+        _timeLeft.Text = "0:00"; _timeRight.Text = "0:00";
+        foreach (var l in new[] { _timeLeft, _timeRight }) { l.ForeColor = Theme.TextDim; l.Font = Theme.F(8.5f); l.Dock = DockStyle.Fill; l.BackColor = Color.Transparent; }
+        _timeLeft.TextAlign = ContentAlignment.MiddleRight; _timeRight.TextAlign = ContentAlignment.MiddleLeft;
+        _seek.Anchor = AnchorStyles.Left | AnchorStyles.Right; _seek.BackColor = Theme.Bar;
+        _seek.UserChanged += (_, _) => { if (_player.IsLoaded) _player.Position = TimeSpan.FromSeconds(_player.Duration.TotalSeconds * _seek.Value); };
+        progress.Controls.Add(_timeLeft, 0, 0); progress.Controls.Add(_seek, 1, 0); progress.Controls.Add(_timeRight, 2, 0);
+        mid.Controls.Add(progress, 0, 1);
+        mid.Resize += (_, _) => { int side = Math.Max(0, (mid.Width - 720) / 2); progress.Margin = new Padding(side, 0, side, 0); };
+        bar.Controls.Add(mid, 1, 0);
+
+        // --- derecha: volumen (RightToLeft: el primero agregado queda a la derecha) ---
+        var right = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = new Padding(0), Padding = new Padding(0, 24, 0, 0), BackColor = Color.Transparent };
+        _volume.Width = 130; _volume.BackColor = Theme.Bar; _volume.Margin = new Padding(0, 2, 0, 0); _volume.Value = _player.Volume;
+        _volume.UserChanged += (_, _) => _player.Volume = (float)_volume.Value;
+        var speaker = new Label { Text = "🔊", ForeColor = Theme.TextDim, Font = new Font("Segoe UI Symbol", 11), AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 0, 6, 0) };
+        _tips.SetToolTip(_volume, "Volumen (flechas arriba / abajo)");
+        right.Controls.Add(_volume); right.Controls.Add(speaker);
+        bar.Controls.Add(right, 2, 0);
+        return bar;
+    }
+
+    /// <summary>Boton redondo con un simbolo; sin fondo (toma el de la barra) y con el acento al pasar el mouse.</summary>
+    private Button IconButton(string glyph, int size, Action click, string tip)
+    {
+        var b = new Button
+        {
+            Text = glyph, Width = size, Height = size, FlatStyle = FlatStyle.Flat, ForeColor = Color.White, BackColor = Color.Transparent,
+            Font = new Font("Segoe UI Symbol", size >= 40 ? 13 : size >= 34 ? 12 : 10), Cursor = Cursors.Hand, TabStop = false,
+            Margin = new Padding(8, (40 - size) / 2, 8, 0), UseMnemonic = false,
+        };
         b.FlatAppearance.BorderSize = 0;
+        b.FlatAppearance.MouseOverBackColor = Color.Transparent; b.FlatAppearance.MouseDownBackColor = Color.Transparent;
+        b.MouseEnter += (_, _) => { if (b != _play) b.ForeColor = Theme.Accent; };
+        b.MouseLeave += (_, _) => { if (b != _play) b.ForeColor = Color.White; };
         b.Click += (_, _) => click();
+        _tips.SetToolTip(b, tip);
         var gp = new System.Drawing.Drawing2D.GraphicsPath(); gp.AddEllipse(0, 0, size, size); b.Region = new Region(gp);
         return b;
     }
@@ -264,6 +350,19 @@ public sealed class MainForm : Form
         _settings.Primary = p.Primary; _settings.Secondary = p.Secondary; _settings.Background = p.Background;
         for (int k = 0; k < _swatches.Count; k++) _swatches[k].FlatAppearance.BorderSize = k == i ? 2 : 0;
         RefreshColorButtons();
+        ApplyTheme();
+    }
+
+    /// <summary>Recolorea toda la interfaz con el color principal actual (paleta o color elegido a mano).</summary>
+    private void ApplyTheme()
+    {
+        Theme.Apply(_settings.Primary);
+        _bar.BackColor = _seek.BackColor = _volume.BackColor = Theme.Bar;
+        _logo.ForeColor = Theme.Accent;
+        _list.ApplyTheme();
+        _search.ApplyTheme();
+        SelectEffect(_effect);   // el efecto marcado usa el nuevo acento
+        Invalidate(true);
     }
 
     private void PickCustomColor(int which)
@@ -276,6 +375,7 @@ public sealed class MainForm : Form
         else _settings.Background = dlg.Color;
         foreach (var s in _swatches) s.FlatAppearance.BorderSize = 0;   // ya no es una paleta predefinida
         RefreshColorButtons();
+        if (which == 0) ApplyTheme();   // la interfaz sigue al color principal
     }
 
     private void RefreshColorButtons()
@@ -294,10 +394,12 @@ public sealed class MainForm : Form
     private void SelectEffect(int i)
     {
         _current = _visualizers[i];
+        _effect = i;
         for (int k = 0; k < _effectItems.Count; k++)
         {
             _effectItems[k].Tag = k == i ? "sel" : null;
             _effectItems[k].ForeColor = k == i ? Theme.Accent : Color.White;
+            _effectItems[k].Font = k == i ? NavBold : NavFont;   // en negrita: se distingue aunque el acento sea blanco (paleta Mono)
         }
     }
 

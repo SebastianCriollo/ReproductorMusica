@@ -27,7 +27,7 @@ public sealed class SliderBar : Control
         g.Clear(BackColor);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         int cy = Height / 2, x = (int)(_value * (Width - 10)) + 5;
-        using (var p = new Pen(Color.FromArgb(150, 60, 60), 3)) g.DrawLine(p, 5, cy, Width - 5, cy);
+        using (var p = new Pen(Theme.Track, 3)) g.DrawLine(p, 5, cy, Width - 5, cy);
         using (var p = new Pen(Color.White, 3)) g.DrawLine(p, 5, cy, x, cy);
         g.FillEllipse(Brushes.White, x - 5, cy - 5, 10, 10);
     }

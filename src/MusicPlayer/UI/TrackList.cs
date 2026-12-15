@@ -15,8 +15,7 @@ public sealed record TrackRow(int Index, TrackInfo Track, Image Cover);
 public sealed class TrackList : ListView
 {
     private const int RowHeight = 40, ThumbSize = 30, NumWidth = 52, TimeWidth = 76, HeaderGuess = 30;
-    private static readonly Color Line = Color.FromArgb(70, 26, 26), HoverBack = Color.FromArgb(48, 14, 14),
-        SelBack = Color.FromArgb(66, 18, 18), RowText = Color.FromArgb(215, 215, 215);
+    private static readonly Color RowText = Color.FromArgb(215, 215, 215);
     private const TextFormatFlags CellFlags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
 
     private readonly Font _font = Theme.F(9.5f), _bold = Theme.F(9.5f, FontStyle.Bold), _head = Theme.F(7.5f, FontStyle.Bold);
@@ -31,7 +30,7 @@ public sealed class TrackList : ListView
     {
         View = View.Details; FullRowSelect = true; MultiSelect = false; OwnerDraw = true; DoubleBuffered = true;
         HeaderStyle = ColumnHeaderStyle.Nonclickable; BorderStyle = BorderStyle.None; Cursor = Cursors.Hand;
-        BackColor = Color.FromArgb(28, 8, 8); ForeColor = Color.White; Font = _font;
+        BackColor = Theme.ListBack; ForeColor = Color.White; Font = _font;
         SmallImageList = new ImageList { ImageSize = new Size(1, RowHeight) };   // solo fija la altura de las filas
         foreach (var h in new[] { "#", "TITULO", "ARTISTA", "ALBUM", "TIEMPO" }) Columns.Add(h);
     }
@@ -43,6 +42,9 @@ public sealed class TrackList : ListView
     /// <summary>Texto que se muestra cuando la lista esta vacia.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public string EmptyText { get => _emptyText; set { _emptyText = value; Invalidate(); } }
+
+    /// <summary>Toma los colores de la paleta actual (ver Theme.Apply).</summary>
+    public void ApplyTheme() { BackColor = Theme.ListBack; Invalidate(); }
 
     public void SetRows(IEnumerable<TrackRow> rows)
     {
@@ -115,7 +117,7 @@ public sealed class TrackList : ListView
     {
         var g = e.Graphics; var b = e.Bounds;
         using (var br = new SolidBrush(BackColor)) g.FillRectangle(br, b);
-        using (var p = new Pen(Line)) g.DrawLine(p, b.Left, b.Bottom - 1, b.Right, b.Bottom - 1);
+        using (var p = new Pen(Theme.ListLine)) g.DrawLine(p, b.Left, b.Bottom - 1, b.Right, b.Bottom - 1);
         var flags = CellFlags | (e.ColumnIndex == 0 ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Left);
         TextRenderer.DrawText(g, e.Header?.Text, _head, TextArea(e.ColumnIndex, b), Theme.TextDim, flags);
     }
@@ -130,7 +132,7 @@ public sealed class TrackList : ListView
         if (e.ColumnIndex == 0) b.Width = Columns[0].Width;   // en la columna 0 Bounds abarca toda la fila
 
         bool playing = row.Index == _playing;
-        Color back = playing ? Theme.Selected : e.Item.Selected ? SelBack : e.ItemIndex == _hover ? HoverBack : BackColor;
+        Color back = playing ? Theme.Selected : e.Item.Selected ? Theme.ListSelected : e.ItemIndex == _hover ? Theme.ListHover : BackColor;
         using (var br = new SolidBrush(back)) g.FillRectangle(br, b);
 
         var font = playing ? _bold : _font;

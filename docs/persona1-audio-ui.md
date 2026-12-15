@@ -180,17 +180,20 @@ Cada efecto implementa `IVisualizer.Render(canvas, audio, settings, dt)` y se re
 
 ## 6. Interfaz
 
-Basada en el diseño de Figma "DreamMusic" (`docs/figma/diseno-referencia.png`), en tres columnas:
+Basada en el diseño de Figma "DreamMusic" (`docs/figma/diseno-referencia.png`), en tres columnas y una barra de reproducción abajo:
 
-| Columna | Contenido |
+| Zona | Contenido |
 |---|---|
-| Izquierda | Biblioteca (abrir, detener, limpiar), lista de efectos, pantalla completa, ajustes de audio (sensibilidad, suavizado) |
-| Centro | Buscador, visualizador, controles de reproducción y barra de progreso, lista de canciones |
-| Derecha | Medidores de graves/medios/agudos/RMS, paletas y colores personalizados, cola "A continuación", "Now Playing" con carátula |
+| Izquierda | Biblioteca (abrir, limpiar), lista de efectos, pantalla completa, ajustes de audio (sensibilidad, suavizado) |
+| Centro | Buscador, visualizador, divisor arrastrable, lista de canciones |
+| Derecha | Medidores de graves/medios/agudos/RMS, paletas y colores personalizados, cola "A continuación" |
+| Abajo, de lado a lado | Canción actual con carátula; detener, anterior, reproducir/pausa, siguiente y pantalla completa; barra de progreso (máximo 720 px de ancho); volumen |
+
+**Divisor arrastrable.** El visualizador y la lista se reparten el alto en porcentaje (55 % / 45 % al inicio). `SplitGrip` es una franja de 12 px entre los dos: al arrastrarla se recalcula el porcentaje, y ninguna de las dos partes baja de 110 px. Con doble clic vuelve al reparto inicial.
 
 **Controles propios.** Los controles estándar de WinForms no se parecían al diseño, así que se hicieron controles propios: `SliderBar`, `LevelMeter`, `SearchBox`, `TrackList`, `UpNextList` y `GradientPanel`. Son elementos de interfaz; **las visualizaciones** sí respetan la regla del enunciado y se dibujan píxel a píxel con los algoritmos del equipo sobre `PixelCanvas`.
 
-**Personalización.** Hay 6 paletas predefinidas (Dream, Neon, Océano, Synth, Fuego, Mono) y tres botones para elegir libremente el color primario, el secundario y el fondo con `ColorDialog`. Los colores viajan a los efectos en `VisualSettings`.
+**Personalización.** Hay 6 paletas predefinidas (Dream, Neon, Océano, Synth, Fuego, Mono) y tres botones para elegir libremente el color primario, el secundario y el fondo con `ColorDialog`. Los colores viajan a los efectos en `VisualSettings`. Toda la interfaz sigue al color principal: `Theme.Apply` toma su matiz (H del modelo HSL) y genera los demás tonos (fondo degradado, lista, buscador, barra inferior, barras deslizantes, medidores) fijando la luminosidad de cada uno. Con la paleta Dream salen los rojos originales del Figma; si el color es gris (Mono), la interfaz queda en grises, y si es muy oscuro, el acento se aclara para que se lea sobre el fondo.
 
 **Metadatos.** `TrackInfo` lee con TagLibSharp las etiquetas ID3 del MP3: título, artista, álbum y la carátula incrustada (frame APIC). Si no hay etiquetas, usa el nombre del archivo y una carátula por defecto.
 

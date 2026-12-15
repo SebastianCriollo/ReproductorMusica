@@ -5,7 +5,7 @@ namespace MusicPlayer.UI;
 
 /// <summary>
 /// Fila de medidor con el estilo de "Notifications" del Figma:
-/// icono en un cuadro rojo redondeado + nombre + barra de nivel en vivo.
+/// icono en un cuadro redondeado del color de la paleta + nombre + barra de nivel en vivo.
 /// </summary>
 public sealed class LevelMeter : Control
 {
@@ -45,7 +45,7 @@ public sealed class LevelMeter : Control
 
         // barra
         int x0 = 38, w = Width - x0 - 2, y = 22;
-        using (var b = new SolidBrush(Color.FromArgb(60, 30, 30))) g.FillRectangle(b, x0, y, w, 5);
+        using (var b = new SolidBrush(Theme.MeterBack)) g.FillRectangle(b, x0, y, w, 5);
         using (var b = new SolidBrush(BarColor)) g.FillRectangle(b, x0, y, (int)(w * _shown), 5);
     }
 }
