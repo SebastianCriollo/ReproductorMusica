@@ -93,8 +93,8 @@ Ya implementado para usar: `Line` (DDA y Bresenham), `Polygon.Regular(centro, ra
 
 Archivos: `src/MusicPlayer/Curves/`, `Clipping/`, `Geometry3D/`
 
-- [ ] `BezierCurve.Evaluate()` - **De Casteljau** o polinomios de **Bernstein**
-- [ ] `BSplineCurve.Evaluate()` - B-Spline uniforme con **Cox-de Boor**
+- [x] `BezierCurve.Evaluate()` - **De Casteljau** o polinomios de **Bernstein**
+- [x] `BSplineCurve.Evaluate()` - B-Spline uniforme con **Cox-de Boor**
 - [ ] `ClipWindow.ClipLine()` - **Cohen-Sutherland** (con `OutCode`)
 - [ ] `ClipWindow.ClipPolygon()` - **Sutherland-Hodgman**
 - [x] `Matrix3` - traslacion, escala, rotacion y multiplicacion **hechas a mano** (2D homogeneas). La Persona 2 las necesita: conviene hacerlas primero
